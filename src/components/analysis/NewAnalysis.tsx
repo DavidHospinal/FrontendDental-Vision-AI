@@ -1,29 +1,70 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { Button } from '../ui/button';
 import { Label } from '../ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { Slider } from '../ui/slider';
 import { Checkbox } from '../ui/checkbox';
-import { Upload, Image as ImageIcon, Settings, Play, User, Calendar, Activity } from 'lucide-react';
+import { Upload, Image as ImageIcon, Settings, Play, User, Calendar, Activity, AlertCircle } from 'lucide-react';
 import { mockPatients, mockAnalyses } from '../../lib/mock-data';
 import { Badge } from '../ui/badge';
+import { Alert, AlertDescription } from '../ui/alert';
+import { analysisService } from '../../services/analysisService';
+import { patientService } from '../../services/patientService';
+import type { Patient } from '../../types';
 
 export function NewAnalysis() {
   const [selectedPatient, setSelectedPatient] = useState('');
   const [confidence, setConfidence] = useState([85]);
   const [analysisType, setAnalysisType] = useState('caries');
+  const [includeFDI, setIncludeFDI] = useState(true);
   const [uploadedImage, setUploadedImage] = useState<string | null>(null);
+  const [uploadedFile, setUploadedFile] = useState<File | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisResult, setAnalysisResult] = useState<any>(null);
+  const [patients, setPatients] = useState<Patient[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [imageInfo, setImageInfo] = useState<{width: number, height: number, size: number, format: string} | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    loadPatients();
+  }, []);
+
+  const loadPatients = async () => {
+    // Load mock patients immediately for demo
+    setPatients(mockPatients);
+    
+    try {
+      const response = await patientService.getPatients(1, 100);
+      if (response.success && response.data && response.data.length > 0) {
+        setPatients(response.data);
+      }
+    } catch (err) {
+      console.error('Error loading patients from API, using mock data:', err);
+      // Mock patients already loaded above
+    }
+  };
 
   const handleImageUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (file) {
+      setUploadedFile(file);
       const reader = new FileReader();
       reader.onload = (e) => {
         setUploadedImage(e.target?.result as string);
+        
+        // Get image info
+        const img = new Image();
+        img.onload = () => {
+          setImageInfo({
+            width: img.width,
+            height: img.height,
+            size: file.size,
+            format: file.type.split('/')[1].toUpperCase()
+          });
+        };
+        img.src = e.target?.result as string;
       };
       reader.readAsDataURL(file);
     }
@@ -35,30 +76,77 @@ export function NewAnalysis() {
 
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
-    const files = e.dataTransfer.files;
-    if (files[0]) {
+    const file = e.dataTransfer.files[0];
+    if (file) {
+      setUploadedFile(file);
       const reader = new FileReader();
       reader.onload = (e) => {
         setUploadedImage(e.target?.result as string);
+        
+        // Get image info
+        const img = new Image();
+        img.onload = () => {
+          setImageInfo({
+            width: img.width,
+            height: img.height,
+            size: file.size,
+            format: file.type.split('/')[1].toUpperCase()
+          });
+        };
+        img.src = e.target?.result as string;
       };
-      reader.readAsDataURL(files[0]);
+      reader.readAsDataURL(file);
     }
   };
 
-  const handleAnalysis = () => {
+  const handleAnalysis = async () => {
+    if (!uploadedFile) return;
+
     setIsAnalyzing(true);
-    
-    // Simulate analysis process
-    setTimeout(() => {
+    setError(null);
+
+    try {
+      // Use real analysis service with analysis type
+      const response = await analysisService.analyzeImage(
+        uploadedFile, 
+        confidence[0] / 100, // Convert percentage to decimal
+        selectedPatient || undefined,
+        analysisType
+      );
+
+      if (response.success && response.data) {
+        // Transform API response to component format
+        const result = response.data;
+        setAnalysisResult({
+          dientesDetectados: result.summary?.total_detections || 0,
+          cariesDetectadas: result.summary?.caries_detected || 0,
+          confianza: Math.round((result.detections?.[0]?.confidence || confidence[0] / 100) * 100),
+          recomendaciones: result.summary?.recommendations || [
+            'Análisis completado exitosamente',
+            'Revisar detecciones identificadas',
+            'Consultar con profesional médico'
+          ],
+          detections: result.detections || [],
+          fdi: generateFDIChart(result.detections || []),
+          processedImageUrl: result.image_url // Add the processed image URL
+        });
+      } else {
+        throw new Error('Error en el análisis');
+      }
+    } catch (err) {
+      console.error('Analysis error:', err);
+      setError('Error al analizar la imagen. Usando resultado simulado.');
+      
+      // Fallback to mock result
       setAnalysisResult({
         dientesDetectados: 14,
         cariesDetectadas: 2,
         confianza: confidence[0],
         recomendaciones: [
+          'Resultado simulado - API no disponible',
           'Tratamiento urgente diente 18 (caries profunda)',
           'Empaste preventivo diente 13',
-          'Limpieza general recomendada',
-          'Próxima revisión en 3 meses'
+          'Limpieza general recomendada'
         ],
         fdi: [
           { diente: 18, estado: 'caries', severidad: 'alta' },
@@ -71,26 +159,51 @@ export function NewAnalysis() {
           { diente: 11, estado: 'sano', severidad: null },
         ]
       });
+    } finally {
       setIsAnalyzing(false);
-    }, 3000);
+    }
   };
 
-  const selectedPatientData = mockPatients.find(p => p.id === selectedPatient);
+  const generateFDIChart = (detections: any[]) => {
+    // Generate FDI chart from detections
+    const fdiNumbers = [18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28];
+    return fdiNumbers.map(num => {
+      const detection = detections.find(d => d.fdi_number === num.toString());
+      return {
+        diente: num,
+        estado: detection ? (detection.class === 'caries' ? 'caries' : 'sano') : 'sano',
+        severidad: detection && detection.class === 'caries' ? 
+          (detection.confidence > 0.8 ? 'alta' : 'baja') : null
+      };
+    });
+  };
+
+  const selectedPatientData = Array.isArray(patients) ? patients.find(p => p.id === selectedPatient) : null;
   const recentAnalyses = mockAnalyses.slice(0, 3);
 
   return (
     <div className="p-6 space-y-6 bg-gray-50 min-h-screen">
+      {/* Error Alert */}
+      {error && (
+        <Alert className="border-orange-200 bg-orange-50">
+          <AlertCircle className="h-4 w-4 text-orange-600" />
+          <AlertDescription className="text-orange-800">
+            {error}
+          </AlertDescription>
+        </Alert>
+      )}
+
       {/* Header */}
       <div>
         <h1 className="text-2xl font-semibold text-gray-900">Nuevo Análisis Dental</h1>
         <p className="text-gray-600">Realiza un nuevo análisis de imagen dental con IA avanzada</p>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 relative">
         {/* Main Analysis Form */}
-        <div className="lg:col-span-2 space-y-6">
+        <div className="lg:col-span-2 space-y-6 relative">
           {/* Step 1: Patient Selection */}
-          <Card>
+          <Card className="overflow-visible">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <span className="w-6 h-6 bg-blue-600 text-white rounded-full flex items-center justify-center text-sm">1</span>
@@ -99,16 +212,24 @@ export function NewAnalysis() {
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
-                <div>
+                <div className="relative">
                   <Label htmlFor="patient">Paciente Seleccionado</Label>
                   <Select value={selectedPatient} onValueChange={setSelectedPatient}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Seleccione un paciente" />
+                    <SelectTrigger className="w-full">
+                      <SelectValue placeholder="Seleccione un paciente">
+                        {selectedPatient && Array.isArray(patients) ? 
+                          patients.find(p => p.id === selectedPatient)?.nombre || "Paciente no encontrado"
+                          : "Seleccione un paciente"
+                        }
+                      </SelectValue>
                     </SelectTrigger>
-                    <SelectContent>
-                      {mockPatients.map((patient) => (
-                        <SelectItem key={patient.id} value={patient.id}>
-                          {patient.nombre} (IP: 2024-{patient.id})
+                    <SelectContent className="z-50 max-h-60 overflow-y-auto">
+                      {Array.isArray(patients) && patients.map((patient) => (
+                        <SelectItem key={patient.id} value={patient.id} className="py-2">
+                          <div className="flex flex-col">
+                            <span className="font-medium">{patient.nombre}</span>
+                            <span className="text-xs text-gray-500">ID: {patient.id} • {patient.edad} años</span>
+                          </div>
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -233,14 +354,16 @@ export function NewAnalysis() {
 
               <div>
                 <Label>Tipo de Análisis</Label>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2">
+                <div className="space-y-3 mt-2">
                   <div className="flex items-center space-x-2">
                     <Checkbox 
                       id="caries" 
                       checked={analysisType === 'caries'} 
                       onCheckedChange={() => setAnalysisType('caries')}
                     />
-                    <Label htmlFor="caries">Detección de Caries (Estándar)</Label>
+                    <Label htmlFor="caries" className="text-sm">
+                      Detección de Caries (Estándar) - Recomendado
+                    </Label>
                   </div>
                   <div className="flex items-center space-x-2">
                     <Checkbox 
@@ -248,11 +371,35 @@ export function NewAnalysis() {
                       checked={analysisType === 'complete'} 
                       onCheckedChange={() => setAnalysisType('complete')}
                     />
-                    <Label htmlFor="complete">Análisis Completo (Incl. gingivitis, placa)</Label>
+                    <Label htmlFor="complete" className="text-sm">
+                      Análisis Completo (Experimental - requiere más tiempo)
+                    </Label>
                   </div>
                   <div className="flex items-center space-x-2">
-                    <Checkbox id="fdi" defaultChecked />
-                    <Label htmlFor="fdi">Solo Identificación FDI</Label>
+                    <Checkbox 
+                      id="fdi" 
+                      checked={analysisType === 'fdi'} 
+                      onCheckedChange={() => setAnalysisType('fdi')}
+                    />
+                    <Label htmlFor="fdi" className="text-sm">
+                      Solo Identificación FDI (Rápido)
+                    </Label>
+                  </div>
+                  
+                  <div className="mt-4 p-3 bg-blue-50 rounded-lg">
+                    <div className="flex items-center space-x-2 mb-2">
+                      <Checkbox 
+                        id="include-fdi" 
+                        checked={includeFDI} 
+                        onCheckedChange={setIncludeFDI}
+                      />
+                      <Label htmlFor="include-fdi" className="text-sm font-medium">
+                        Incluir Numeración FDI en Resultados
+                      </Label>
+                    </div>
+                    <p className="text-xs text-gray-600 ml-6">
+                      Muestra la numeración dental estándar FDI en los resultados
+                    </p>
                   </div>
                 </div>
               </div>
@@ -260,16 +407,16 @@ export function NewAnalysis() {
               <div className="border-t pt-4">
                 <h4 className="font-medium mb-2">⚙️ Opciones Avanzadas</h4>
                 <div className="text-sm text-gray-600 space-y-1">
-                  <p>• Modelo: YOLO17 Activo</p>
-                  <p>• GPU Disponible</p>
-                  <p>• Colas de análisis: 0 analyses</p>
+                  <p>• Modelo: YOLOv12 Activo</p>
+                  <p>• HuggingFace: Conectado</p>
+                  <p>• Estado: Sistema Listo</p>
                 </div>
               </div>
 
               <Button 
                 className="w-full bg-green-600 hover:bg-green-700 text-white"
                 onClick={handleAnalysis}
-                disabled={!selectedPatient || !uploadedImage || isAnalyzing}
+                disabled={!uploadedImage || isAnalyzing}
               >
                 {isAnalyzing ? (
                   <>
@@ -315,7 +462,30 @@ export function NewAnalysis() {
                   </div>
                 </div>
 
+                {/* Processed Image with Detections */}
+                {analysisResult.processedImageUrl && (
+                  <div className="bg-white p-4 rounded-lg">
+                    <h4 className="font-medium mb-3">Imagen con Detecciones Marcadas</h4>
+                    <div className="relative">
+                      <img 
+                        src={analysisResult.processedImageUrl} 
+                        alt="Análisis con detecciones marcadas" 
+                        className="w-full max-w-md mx-auto rounded-lg border shadow-sm"
+                        onError={(e) => {
+                          console.warn('Error loading processed image:', analysisResult.processedImageUrl);
+                          // Hide the image section if it fails to load
+                          e.currentTarget.style.display = 'none';
+                        }}
+                      />
+                      <div className="mt-2 text-xs text-gray-500 text-center">
+                        Las cajas rojas indican caries detectadas, las verdes indican dientes sanos
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 {/* FDI Chart */}
+                {(includeFDI || analysisType === 'fdi') && (
                 <div className="bg-white p-4 rounded-lg">
                   <h4 className="font-medium mb-3">Carta Dental FDI - Vista Completa</h4>
                   <div className="grid grid-cols-8 gap-2 mb-4">
@@ -351,6 +521,7 @@ export function NewAnalysis() {
                     </div>
                   </div>
                 </div>
+                )}
 
                 {/* Recommendations */}
                 <div className="bg-white p-4 rounded-lg">
@@ -390,18 +561,29 @@ export function NewAnalysis() {
               <CardTitle>Vista Previa</CardTitle>
             </CardHeader>
             <CardContent>
-              {uploadedImage ? (
+              {(uploadedImage || analysisResult?.processedImageUrl) ? (
                 <div className="space-y-3">
                   <img 
-                    src={uploadedImage} 
-                    alt="Preview" 
+                    src={analysisResult?.processedImageUrl || uploadedImage} 
+                    alt={analysisResult?.processedImageUrl ? "Análisis con detecciones" : "Vista previa"} 
                     className="w-full rounded-lg border"
                   />
+                  {analysisResult?.processedImageUrl && (
+                    <div className="text-xs text-green-700 bg-green-50 p-2 rounded border">
+                      ✅ Análisis completado - Detecciones marcadas en la imagen
+                    </div>
+                  )}
                   <div className="text-sm text-gray-600 space-y-1">
                     <p><strong>Información de la imagen</strong></p>
-                    <p>• Dimensiones: — px</p>
-                    <p>• Tamaño: — MB</p>
-                    <p>• Formato: —</p>
+                    <p>• Dimensiones: {imageInfo ? `${imageInfo.width}x${imageInfo.height}` : '—'} px</p>
+                    <p>• Tamaño: {imageInfo ? `${(imageInfo.size / (1024 * 1024)).toFixed(2)}` : '—'} MB</p>
+                    <p>• Formato: {imageInfo?.format || '—'}</p>
+                    {analysisResult && (
+                      <>
+                        <p>• Detecciones: {analysisResult.dientesDetectados}</p>
+                        <p>• Caries: {analysisResult.cariesDetectadas}</p>
+                      </>
+                    )}
                   </div>
                 </div>
               ) : (

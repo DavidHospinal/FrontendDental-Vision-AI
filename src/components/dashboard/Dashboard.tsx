@@ -5,6 +5,8 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 import { mockStats, monthlyStats } from '../../lib/mock-data';
 import { Button } from '../ui/button';
 import { useEffect, useState } from 'react';
+import { systemService } from '../../services/systemService';
+import type { SystemStatistics } from '../../types/api';
 
 const COLORS = ['#10B981', '#EF4444'];
 
@@ -27,9 +29,12 @@ interface DashboardProps {
 export function Dashboard({ onPageChange }: DashboardProps) {
   const [isVisible, setIsVisible] = useState(false);
   const [aiStatus, setAiStatus] = useState('analyzing');
+  const [stats, setStats] = useState<SystemStatistics | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     setIsVisible(true);
+    loadSystemStatistics();
     
     // Simulate AI status changes
     const interval = setInterval(() => {
@@ -42,6 +47,35 @@ export function Dashboard({ onPageChange }: DashboardProps) {
 
     return () => clearInterval(interval);
   }, []);
+
+  const loadSystemStatistics = async () => {
+    try {
+      setIsLoading(true);
+      const response = await systemService.getSystemStatistics();
+      if (response.success && response.data) {
+        setStats(response.data);
+      } else {
+        console.warn('Failed to load system statistics, using mock data');
+        setStats({
+          patients: { total: mockStats.totalPacientes, new_this_month: 12 },
+          analyses: { total: 156, this_month: mockStats.analisisHoy },
+          appointments: { scheduled: 23, completed: 89 },
+          reports: { generated: 45, this_month: 12 }
+        });
+      }
+    } catch (error) {
+      console.error('Error loading system statistics:', error);
+      // Fallback to mock data
+      setStats({
+        patients: { total: mockStats.totalPacientes, new_this_month: 12 },
+        analyses: { total: 156, this_month: mockStats.analisisHoy },
+        appointments: { scheduled: 23, completed: 89 },
+        reports: { generated: 45, this_month: 12 }
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   const handleQuickAction = (action: string) => {
     if (onPageChange) {
@@ -106,8 +140,8 @@ export function Dashboard({ onPageChange }: DashboardProps) {
         <div className={`transition-all duration-1000 animate-scale-in ${isVisible ? '' : 'opacity-0'}`}>
           <MetricCard
             title="Pacientes Total"
-            value={mockStats.totalPacientes}
-            subtitle="+12 este mes"
+            value={isLoading ? "..." : stats?.patients.total || mockStats.totalPacientes}
+            subtitle={isLoading ? "Cargando..." : `+${stats?.patients.new_this_month || 12} este mes`}
             icon={Users}
             color="blue"
             trend="+8% vs mes anterior"
@@ -115,29 +149,29 @@ export function Dashboard({ onPageChange }: DashboardProps) {
         </div>
         <div className={`transition-all duration-1000 animate-scale-in animation-delay-200 ${isVisible ? '' : 'opacity-0'}`}>
           <MetricCard
-            title="Análisis Hoy"
-            value={mockStats.analisisHoy}
-            subtitle="Promedio diario"
+            title="Análisis Este Mes"
+            value={isLoading ? "..." : stats?.analyses.this_month || mockStats.analisisHoy}
+            subtitle={isLoading ? "Cargando..." : `Total: ${stats?.analyses.total || 156}`}
             icon={Activity}
             color="green"
-            trend="+15% vs ayer"
+            trend="+15% vs mes anterior"
           />
         </div>
         <div className={`transition-all duration-1000 animate-scale-in animation-delay-300 ${isVisible ? '' : 'opacity-0'}`}>
           <MetricCard
-            title="Salud Promedio"
-            value={`${mockStats.saludPromedio}%`}
-            subtitle="2% vs mes anterior"
-            icon={TrendingUp}
+            title="Citas Programadas"
+            value={isLoading ? "..." : stats?.appointments.scheduled || 23}
+            subtitle={isLoading ? "Cargando..." : `Completadas: ${stats?.appointments.completed || 89}`}
+            icon={Calendar}
             color="orange"
           />
         </div>
         <div className={`transition-all duration-1000 animate-scale-in animation-delay-400 ${isVisible ? '' : 'opacity-0'}`}>
           <MetricCard
-            title="Casos Urgentes"
-            value={mockStats.casosUrgentes}
-            subtitle="Requieren atención"
-            icon={AlertTriangle}
+            title="Reportes Generados"
+            value={isLoading ? "..." : stats?.reports.generated || 45}
+            subtitle={isLoading ? "Cargando..." : `${stats?.reports.this_month || 12} este mes`}
+            icon={FileText}
             color="purple"
           />
         </div>

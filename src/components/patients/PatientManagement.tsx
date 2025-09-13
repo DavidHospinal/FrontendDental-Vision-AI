@@ -1,13 +1,15 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Badge } from '../ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
-import { Search, Plus, Filter, MoreHorizontal, Phone, Calendar, User } from 'lucide-react';
+import { Search, Plus, Filter, MoreHorizontal, Phone, Calendar, User, Loader2, AlertCircle } from 'lucide-react';
 import { mockPatients } from '../../lib/mock-data';
 import { Patient } from '../../types';
+import { patientService } from '../../services/patientService';
+import { Alert, AlertDescription } from '../ui/alert';
 
 export function PatientManagement() {
   const [searchTerm, setSearchTerm] = useState('');
@@ -15,9 +17,37 @@ export function PatientManagement() {
   const [filterGender, setFilterGender] = useState('all');
   const [filterStatus, setFilterStatus] = useState('all');
   const [currentPage, setCurrentPage] = useState(1);
+  const [patients, setPatients] = useState<Patient[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const itemsPerPage = 5;
 
-  const filteredPatients = mockPatients.filter(patient => {
+  useEffect(() => {
+    loadPatients();
+  }, []);
+
+  const loadPatients = async () => {
+    try {
+      setIsLoading(true);
+      setError(null);
+      const response = await patientService.getPatients(1, 100); // Load all patients for now
+      if (response.success && response.data) {
+        setPatients(response.data);
+      } else {
+        // Fallback to mock data if API fails
+        setPatients(mockPatients);
+        setError('Usando datos de demostración. API no disponible.');
+      }
+    } catch (err) {
+      console.error('Error loading patients:', err);
+      setPatients(mockPatients);
+      setError('Error al cargar pacientes. Usando datos de demostración.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const filteredPatients = patients.filter(patient => {
     const matchesSearch = patient.nombre.toLowerCase().includes(searchTerm.toLowerCase()) ||
                          patient.telefono.includes(searchTerm);
     const matchesAge = filterAge === 'all' || 
@@ -42,6 +72,16 @@ export function PatientManagement() {
 
   return (
     <div className="p-6 space-y-6 bg-gray-50 min-h-screen">
+      {/* Error Alert */}
+      {error && (
+        <Alert className="border-orange-200 bg-orange-50">
+          <AlertCircle className="h-4 w-4 text-orange-600" />
+          <AlertDescription className="text-orange-800">
+            {error}
+          </AlertDescription>
+        </Alert>
+      )}
+
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -123,7 +163,13 @@ export function PatientManagement() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="overflow-x-auto">
+          {isLoading ? (
+            <div className="flex items-center justify-center py-8">
+              <Loader2 className="h-6 w-6 animate-spin mr-2" />
+              <span>Cargando pacientes...</span>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -179,33 +225,34 @@ export function PatientManagement() {
                 ))}
               </TableBody>
             </Table>
+            
+            {/* Pagination */}
+            {totalPages > 1 && (
+              <div className="flex items-center justify-between mt-6">
+                <div className="text-sm text-gray-600">
+                  Página {currentPage} de {totalPages}
+                </div>
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+                    disabled={currentPage === 1}
+                  >
+                    Anterior
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+                    disabled={currentPage === totalPages}
+                  >
+                    Siguiente
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
-
-          {/* Pagination */}
-          {totalPages > 1 && (
-            <div className="flex items-center justify-between mt-6">
-              <div className="text-sm text-gray-600">
-                Página {currentPage} de {totalPages}
-              </div>
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-                  disabled={currentPage === 1}
-                >
-                  Anterior
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
-                  disabled={currentPage === totalPages}
-                >
-                  Siguiente
-                </Button>
-              </div>
-            </div>
           )}
         </CardContent>
       </Card>
@@ -214,14 +261,14 @@ export function PatientManagement() {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <Card>
           <CardContent className="p-6 text-center">
-            <div className="text-2xl font-semibold text-blue-600">{mockPatients.length}</div>
+            <div className="text-2xl font-semibold text-blue-600">{patients.length}</div>
             <p className="text-gray-600">Total Pacientes</p>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-6 text-center">
             <div className="text-2xl font-semibold text-green-600">
-              {mockPatients.filter(p => p.estado === 'activo').length}
+              {patients.filter(p => p.estado === 'activo').length}
             </div>
             <p className="text-gray-600">Pacientes Activos</p>
           </CardContent>
@@ -229,7 +276,7 @@ export function PatientManagement() {
         <Card>
           <CardContent className="p-6 text-center">
             <div className="text-2xl font-semibold text-orange-600">
-              {Math.round(mockPatients.reduce((sum, p) => sum + p.edad, 0) / mockPatients.length)}
+              {patients.length > 0 ? Math.round(patients.reduce((sum, p) => sum + p.edad, 0) / patients.length) : 0}
             </div>
             <p className="text-gray-600">Edad Promedio</p>
           </CardContent>
