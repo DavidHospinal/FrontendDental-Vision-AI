@@ -11,7 +11,11 @@ import { Patient } from '../../types';
 import { patientService } from '../../services/patientService';
 import { Alert, AlertDescription } from '../ui/alert';
 
-export function PatientManagement() {
+interface PatientManagementProps {
+  onPageChange?: (page: string) => void;
+}
+
+export function PatientManagement({ onPageChange }: PatientManagementProps) {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterAge, setFilterAge] = useState('all');
   const [filterGender, setFilterGender] = useState('all');
@@ -88,7 +92,10 @@ export function PatientManagement() {
           <h1 className="text-2xl font-semibold text-gray-900">Gestión de Pacientes</h1>
           <p className="text-gray-600">Administra y consulta la información de todos los pacientes</p>
         </div>
-        <Button className="bg-blue-600 hover:bg-blue-700 flex items-center gap-2">
+        <Button 
+          className="bg-blue-600 hover:bg-blue-700 flex items-center gap-2"
+          onClick={() => onPageChange?.('nuevo-paciente')}
+        >
           <Plus className="w-4 h-4" />
           Nuevo Paciente
         </Button>

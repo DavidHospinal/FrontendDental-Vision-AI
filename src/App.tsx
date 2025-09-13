@@ -5,6 +5,7 @@ import { Footer } from './components/layout/Footer';
 import { LoginForm } from './components/auth/LoginForm';
 import { Dashboard } from './components/dashboard/Dashboard';
 import { PatientManagement } from './components/patients/PatientManagement';
+import { NewPatient } from './components/patients/NewPatient';
 import { AppointmentManagement } from './components/appointments/AppointmentManagement';
 import { NewAnalysis } from './components/analysis/NewAnalysis';
 import { ReportManagement } from './components/reports/ReportManagement';
@@ -38,7 +39,9 @@ export default function App() {
       case 'dashboard':
         return <Dashboard onPageChange={handlePageChange} />;
       case 'pacientes':
-        return <PatientManagement />;
+        return <PatientManagement onPageChange={handlePageChange} />;
+      case 'nuevo-paciente':
+        return <NewPatient onBack={() => setCurrentPage('pacientes')} />;
       case 'citas':
         return <AppointmentManagement />;
       case 'analisis':
