@@ -2,20 +2,21 @@ import { useState, useRef, useEffect } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { Button } from '../ui/button';
 import { Label } from '../ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
+import { Combobox } from '../ui/combobox';
 import { Slider } from '../ui/slider';
 import { Checkbox } from '../ui/checkbox';
-import { Upload, Image as ImageIcon, Settings, Play, User, Calendar, Activity, AlertCircle } from 'lucide-react';
+import { Upload, Image as ImageIcon, Settings, Play, User, Calendar, Activity, AlertCircle, ZoomIn, ZoomOut, X, Download } from 'lucide-react';
 import { mockPatients, mockAnalyses } from '../../lib/mock-data';
 import { Badge } from '../ui/badge';
 import { Alert, AlertDescription } from '../ui/alert';
 import { analysisService } from '../../services/analysisService';
 import { patientService } from '../../services/patientService';
 import type { Patient } from '../../types';
+import type { ComboboxOption } from '../ui/combobox';
 
 export function NewAnalysis() {
   const [selectedPatient, setSelectedPatient] = useState('');
-  const [confidence, setConfidence] = useState([85]);
+  const [confidence, setConfidence] = useState([25]);
   const [analysisType, setAnalysisType] = useState('caries');
   const [includeFDI, setIncludeFDI] = useState(true);
   const [uploadedImage, setUploadedImage] = useState<string | null>(null);
@@ -25,6 +26,9 @@ export function NewAnalysis() {
   const [patients, setPatients] = useState<Patient[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [imageInfo, setImageInfo] = useState<{width: number, height: number, size: number, format: string} | null>(null);
+  const [processedImageUrl, setProcessedImageUrl] = useState<string | null>(null);
+  const [imageZoom, setImageZoom] = useState(false);
+  const [showPDFPreview, setShowPDFPreview] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -49,6 +53,11 @@ export function NewAnalysis() {
   const handleImageUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (file) {
+      // Reset states when uploading new image
+      setAnalysisResult(null);
+      setProcessedImageUrl(null);
+      setError(null);
+      
       setUploadedFile(file);
       const reader = new FileReader();
       reader.onload = (e) => {
@@ -78,6 +87,11 @@ export function NewAnalysis() {
     e.preventDefault();
     const file = e.dataTransfer.files[0];
     if (file) {
+      // Reset states when dropping new image
+      setAnalysisResult(null);
+      setProcessedImageUrl(null);
+      setError(null);
+      
       setUploadedFile(file);
       const reader = new FileReader();
       reader.onload = (e) => {
@@ -117,10 +131,19 @@ export function NewAnalysis() {
       if (response.success && response.data) {
         // Transform API response to component format
         const result = response.data;
+        
+        // Set the processed image URL for preview
+        setProcessedImageUrl(result.image_url || null);
+        
+        // Calculate average confidence from all detections
+        const avgConfidence = result.detections && result.detections.length > 0 
+          ? Math.round((result.detections.reduce((sum: number, det: any) => sum + det.confidence, 0) / result.detections.length) * 100)
+          : confidence[0];
+
         setAnalysisResult({
           dientesDetectados: result.summary?.total_detections || 0,
           cariesDetectadas: result.summary?.caries_detected || 0,
-          confianza: Math.round((result.detections?.[0]?.confidence || confidence[0] / 100) * 100),
+          confianza: avgConfidence,
           recomendaciones: result.summary?.recommendations || [
             'Análisis completado exitosamente',
             'Revisar detecciones identificadas',
@@ -178,8 +201,120 @@ export function NewAnalysis() {
     });
   };
 
+  const handleSaveAnalysis = async () => {
+    if (!analysisResult || !selectedPatient) {
+      alert('Seleccione un paciente y complete el análisis antes de guardar');
+      return;
+    }
+    // TODO: Implement backend save functionality
+    alert('Función de guardado en desarrollo. Necesita implementación en el backend.');
+  };
+
+  const generateReportContent = () => {
+    if (!analysisResult) return '';
+    
+    const selectedPatientInfo = patients.find(p => p.id === selectedPatient);
+    const patientName = selectedPatientInfo?.nombre || 'Paciente no identificado';
+    const patientAge = selectedPatientInfo?.edad || 'N/A';
+    const patientPhone = selectedPatientInfo?.telefono || 'N/A';
+    
+    return `
+REPORTE DE ANÁLISIS DENTAL
+Sistema YOLOv12 - Detección de Caries Automatizada
+
+INFORMACIÓN DEL PACIENTE
+Nombre: ${patientName}
+Edad: ${patientAge} años
+Teléfono: ${patientPhone}
+
+RESUMEN EJECUTIVO
+Total de Dientes Detectados: ${analysisResult.dientesDetectados}
+Dientes Sanos: ${analysisResult.dientesDetectados - analysisResult.cariesDetectadas}
+Dientes con Caries: ${analysisResult.cariesDetectadas}
+Índice de Salud Oral: ${analysisResult.dientesDetectados > 0 ? (((analysisResult.dientesDetectados - analysisResult.cariesDetectadas) / analysisResult.dientesDetectados) * 100).toFixed(1) : 0}%
+Confianza Promedio del Análisis: ${analysisResult.confianza}%
+
+ANÁLISIS DETALLADO
+${analysisResult.detections.map((det: any, i: number) => 
+  `Detección #${i+1}: ${det.class === 'caries' ? 'Caries Detectada' : 'Diente Sano'}
+  Confianza del Modelo: ${(det.confidence * 100).toFixed(1)}%
+  Coordenadas: X1:${det.bbox[0]}, Y1:${det.bbox[1]}, X2:${det.bbox[2]}, Y2:${det.bbox[3]}
+  ${det.fdi_number ? `Número FDI: ${det.fdi_number}` : ''}`
+).join('\n\n')}
+
+RECOMENDACIONES DE TRATAMIENTO
+${analysisResult.recomendaciones.map((rec: string, i: number) => `${i+1}. ${rec}`).join('\n')}
+
+INFORMACIÓN TÉCNICA
+Umbral de Confianza Utilizado: ${confidence[0]}%
+Tipo de Análisis: ${analysisType === 'caries' ? 'Detección de Caries' : analysisType === 'complete' ? 'Análisis Completo' : 'Solo FDI'}
+Fecha del Análisis: ${new Date().toLocaleString()}
+
+AVISO MÉDICO
+Este análisis es generado automáticamente por IA y debe ser validado por un profesional odontológico.
+Los resultados no sustituyen el criterio clínico profesional.
+    `;
+  };
+
+  const handleGeneratePDF = () => {
+    if (!analysisResult) {
+      alert('Complete el análisis antes de generar el PDF');
+      return;
+    }
+    // Show preview first
+    setShowPDFPreview(true);
+  };
+
+  const handleDownloadPDF = () => {
+    const reportContent = generateReportContent();
+    const blob = new Blob([reportContent], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `reporte_dental_${selectedPatient || 'sin_paciente'}_${new Date().toISOString().split('T')[0]}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    setShowPDFPreview(false);
+  };
+
+  const handleShareAnalysis = () => {
+    if (!analysisResult) {
+      alert('Complete el análisis antes de compartir');
+      return;
+    }
+    
+    if (navigator.share) {
+      navigator.share({
+        title: 'Análisis Dental',
+        text: `Análisis dental completado: ${analysisResult.dientesDetectados} dientes detectados, ${analysisResult.cariesDetectadas} caries encontradas`,
+        url: window.location.href
+      });
+    } else {
+      // Fallback: copy to clipboard
+      const shareText = `Análisis Dental - ${analysisResult.dientesDetectados} dientes detectados, ${analysisResult.cariesDetectadas} caries encontradas. Confianza: ${analysisResult.confianza}%`;
+      navigator.clipboard.writeText(shareText).then(() => {
+        alert('Resumen del análisis copiado al portapapeles');
+      });
+    }
+  };
+
   const selectedPatientData = Array.isArray(patients) ? patients.find(p => p.id === selectedPatient) : null;
   const recentAnalyses = mockAnalyses.slice(0, 3);
+
+  // Convert patients to ComboBox options - only show names in dropdown
+  const patientOptions: ComboboxOption[] = Array.isArray(patients) 
+    ? patients.map(patient => ({
+        value: patient.id,
+        label: patient.nombre,
+        // No description to keep dropdown clean
+      }))
+    : [];
+
+  // Debug logs (remove in production)
+  // console.log('Patients loaded:', patients.length, patients);
+  // console.log('Patient options:', patientOptions.length, patientOptions);
 
   return (
     <div className="p-6 space-y-6 bg-gray-50 min-h-screen">
@@ -203,7 +338,7 @@ export function NewAnalysis() {
         {/* Main Analysis Form */}
         <div className="lg:col-span-2 space-y-6 relative">
           {/* Step 1: Patient Selection */}
-          <Card className="overflow-visible">
+          <Card className="overflow-visible relative">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <span className="w-6 h-6 bg-blue-600 text-white rounded-full flex items-center justify-center text-sm">1</span>
@@ -214,41 +349,42 @@ export function NewAnalysis() {
               <div className="space-y-4">
                 <div className="relative">
                   <Label htmlFor="patient">Paciente Seleccionado</Label>
-                  <Select value={selectedPatient} onValueChange={setSelectedPatient}>
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder="Seleccione un paciente">
-                        {selectedPatient && Array.isArray(patients) ? 
-                          patients.find(p => p.id === selectedPatient)?.nombre || "Paciente no encontrado"
-                          : "Seleccione un paciente"
-                        }
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent className="z-50 max-h-60 overflow-y-auto">
-                      {Array.isArray(patients) && patients.map((patient) => (
-                        <SelectItem key={patient.id} value={patient.id} className="py-2">
-                          <div className="flex flex-col">
-                            <span className="font-medium">{patient.nombre}</span>
-                            <span className="text-xs text-gray-500">ID: {patient.id} • {patient.edad} años</span>
-                          </div>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <Combobox
+                    options={patientOptions}
+                    value={selectedPatient}
+                    onValueChange={setSelectedPatient}
+                    placeholder="Buscar y seleccionar paciente..."
+                    searchPlaceholder="Buscar por nombre, ID o teléfono..."
+                    emptyText="No se encontraron pacientes. Verifique que hay pacientes registrados."
+                    className="w-full"
+                    disabled={false}
+                  />
                 </div>
                 
                 {selectedPatientData && (
-                  <div className="p-4 bg-blue-50 rounded-lg">
-                    <div className="flex items-center gap-3 mb-3">
-                      <div className="w-10 h-10 bg-blue-600 rounded-full flex items-center justify-center">
-                        <User className="w-5 h-5 text-white" />
+                  <div className="mt-3 p-4 bg-gradient-to-r from-blue-50 to-blue-100 rounded-lg border border-blue-200">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-3">
+                        <div className="w-12 h-12 bg-blue-600 rounded-full flex items-center justify-center shadow-md">
+                          <User className="w-6 h-6 text-white" />
+                        </div>
+                        <div>
+                          <h3 className="font-semibold text-gray-900">{selectedPatientData.nombre}</h3>
+                          <div className="flex items-center gap-4 text-sm text-gray-600 mt-1">
+                            <span className="flex items-center gap-1">
+                              <Calendar className="w-4 h-4" />
+                              {selectedPatientData.edad} años
+                            </span>
+                            <span>{selectedPatientData.telefono}</span>
+                          </div>
+                        </div>
                       </div>
-                      <div>
-                        <h3 className="font-medium">{selectedPatientData.nombre}</h3>
-                        <p className="text-sm text-gray-600">
-                          {selectedPatientData.edad} años • {selectedPatientData.telefono}
-                        </p>
-                      </div>
-                      <Button size="sm" variant="outline">
+                      <Button 
+                        size="sm" 
+                        variant="outline"
+                        className="bg-white hover:bg-gray-50"
+                        onClick={() => setSelectedPatient('')}
+                      >
                         Cambiar
                       </Button>
                     </div>
@@ -342,8 +478,8 @@ export function NewAnalysis() {
                 <Slider
                   value={confidence}
                   onValueChange={setConfidence}
-                  max={100}
-                  min={50}
+                  max={90}
+                  min={10}
                   step={1}
                   className="mt-2"
                 />
@@ -463,22 +599,56 @@ export function NewAnalysis() {
                 </div>
 
                 {/* Processed Image with Detections */}
-                {analysisResult.processedImageUrl && (
+                {processedImageUrl && (
                   <div className="bg-white p-4 rounded-lg">
-                    <h4 className="font-medium mb-3">Imagen con Detecciones Marcadas</h4>
-                    <div className="relative">
+                    <div className="flex justify-between items-center mb-3">
+                      <h4 className="font-medium">Imagen con Detecciones Marcadas</h4>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setImageZoom(!imageZoom)}
+                        className="flex items-center gap-2"
+                      >
+                        {imageZoom ? <ZoomOut className="w-4 h-4" /> : <ZoomIn className="w-4 h-4" />}
+                        {imageZoom ? 'Reducir' : 'Ampliar'}
+                      </Button>
+                    </div>
+                    <div className="relative overflow-auto">
                       <img 
-                        src={analysisResult.processedImageUrl} 
+                        src={processedImageUrl} 
                         alt="Análisis con detecciones marcadas" 
-                        className="w-full max-w-md mx-auto rounded-lg border shadow-sm"
+                        className={`rounded-lg border shadow-sm transition-all duration-300 ${
+                          imageZoom ? 'w-full max-w-none' : 'w-full max-w-2xl mx-auto'
+                        }`}
+                        style={{
+                          transform: imageZoom ? 'scale(1.5)' : 'scale(1)',
+                          transformOrigin: 'center',
+                          cursor: imageZoom ? 'zoom-out' : 'zoom-in'
+                        }}
+                        onClick={() => setImageZoom(!imageZoom)}
                         onError={(e) => {
-                          console.warn('Error loading processed image:', analysisResult.processedImageUrl);
-                          // Hide the image section if it fails to load
-                          e.currentTarget.style.display = 'none';
+                          console.warn('Error loading processed image:', processedImageUrl);
+                          // Show error message instead
+                          const errorDiv = document.createElement('div');
+                          errorDiv.className = 'text-center p-4 text-gray-500 bg-gray-50 rounded border-2 border-dashed';
+                          errorDiv.innerHTML = 'Error cargando imagen procesada<br><small>Verificar conexión con HuggingFace</small>';
+                          e.currentTarget.parentElement?.replaceChild(errorDiv, e.currentTarget);
                         }}
                       />
-                      <div className="mt-2 text-xs text-gray-500 text-center">
-                        Las cajas rojas indican caries detectadas, las verdes indican dientes sanos
+                      <div className="mt-4 text-sm text-gray-600 bg-gray-50 p-3 rounded border">
+                        <div className="grid grid-cols-2 gap-2">
+                          <div className="flex items-center gap-2">
+                            <div className="w-4 h-4 bg-green-500 rounded"></div>
+                            <span><strong>Cajas verdes:</strong> Dientes sanos</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <div className="w-4 h-4 bg-red-500 rounded"></div>
+                            <span><strong>Cajas rojas:</strong> Caries detectadas</span>
+                          </div>
+                        </div>
+                        <div className="mt-2 text-xs text-gray-500">
+                          Los números en las cajas corresponden a la numeración FDI dental. Haz clic en la imagen para ampliar.
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -538,14 +708,25 @@ export function NewAnalysis() {
 
                 {/* Action Buttons */}
                 <div className="flex gap-3">
-                  <Button className="flex-1 bg-blue-600 hover:bg-blue-700">
-                    💾 Guardar Análisis
+                  <Button 
+                    className="flex-1 bg-blue-600 hover:bg-blue-700"
+                    onClick={handleSaveAnalysis}
+                  >
+                    Guardar Análisis
                   </Button>
-                  <Button variant="outline" className="flex-1">
-                    📄 Generar PDF
+                  <Button 
+                    variant="outline" 
+                    className="flex-1"
+                    onClick={handleGeneratePDF}
+                  >
+                    Generar PDF
                   </Button>
-                  <Button variant="outline" className="flex-1">
-                    📧 Compartir
+                  <Button 
+                    variant="outline" 
+                    className="flex-1"
+                    onClick={handleShareAnalysis}
+                  >
+                    Compartir
                   </Button>
                 </div>
               </CardContent>
@@ -561,27 +742,54 @@ export function NewAnalysis() {
               <CardTitle>Vista Previa</CardTitle>
             </CardHeader>
             <CardContent>
-              {(uploadedImage || analysisResult?.processedImageUrl) ? (
+              {uploadedImage ? (
                 <div className="space-y-3">
-                  <img 
-                    src={analysisResult?.processedImageUrl || uploadedImage} 
-                    alt={analysisResult?.processedImageUrl ? "Análisis con detecciones" : "Vista previa"} 
-                    className="w-full rounded-lg border"
-                  />
-                  {analysisResult?.processedImageUrl && (
-                    <div className="text-xs text-green-700 bg-green-50 p-2 rounded border">
-                      ✅ Análisis completado - Detecciones marcadas en la imagen
+                  {/* Always show original uploaded image in preview, processed image shows in results section */}
+                  <div className="relative">
+                    <img 
+                      src={uploadedImage} 
+                      alt="Imagen original cargada" 
+                      className="w-full rounded-lg border shadow-sm"
+                    />
+                    {!analysisResult && (
+                      <div className="absolute top-2 left-2 bg-blue-600 text-white px-2 py-1 rounded-md text-xs font-medium">
+                        📤 Original
+                      </div>
+                    )}
+                    {analysisResult && (
+                      <div className="absolute top-2 left-2 bg-green-600 text-white px-2 py-1 rounded-md text-xs font-medium">
+                        ✅ Analizada
+                      </div>
+                    )}
+                  </div>
+                  
+                  {/* Status indicator */}
+                  {analysisResult ? (
+                    <div className="text-xs text-green-700 bg-green-50 p-2 rounded border border-green-200">
+                      ✅ Análisis completado - Ver resultados detallados abajo con detecciones marcadas
+                    </div>
+                  ) : isAnalyzing ? (
+                    <div className="text-xs text-blue-700 bg-blue-50 p-2 rounded border border-blue-200">
+                      🔄 Analizando imagen - Los resultados aparecerán abajo
+                    </div>
+                  ) : (
+                    <div className="text-xs text-gray-700 bg-gray-50 p-2 rounded border border-gray-200">
+                      📋 Imagen lista para análisis - Presiona "Analizar" para procesar
                     </div>
                   )}
+                  
+                  {/* Image info */}
                   <div className="text-sm text-gray-600 space-y-1">
                     <p><strong>Información de la imagen</strong></p>
                     <p>• Dimensiones: {imageInfo ? `${imageInfo.width}x${imageInfo.height}` : '—'} px</p>
                     <p>• Tamaño: {imageInfo ? `${(imageInfo.size / (1024 * 1024)).toFixed(2)}` : '—'} MB</p>
                     <p>• Formato: {imageInfo?.format || '—'}</p>
+                    <p>• Estado: {processedImageUrl ? '✅ Procesada' : uploadedImage ? '📤 Cargada' : '—'}</p>
                     {analysisResult && (
                       <>
-                        <p>• Detecciones: {analysisResult.dientesDetectados}</p>
-                        <p>• Caries: {analysisResult.cariesDetectadas}</p>
+                        <p>• Dientes detectados: {analysisResult.dientesDetectados}</p>
+                        <p>• Caries encontradas: {analysisResult.cariesDetectadas}</p>
+                        <p>• Confianza: {analysisResult.confianza}%</p>
                       </>
                     )}
                   </div>
@@ -590,7 +798,7 @@ export function NewAnalysis() {
                 <div className="text-center py-8 text-gray-500">
                   <ImageIcon className="w-12 h-12 mx-auto mb-2 text-gray-300" />
                   <p>Sin imagen cargada</p>
-                  <p className="text-sm">La imagen aparecerá aquí</p>
+                  <p className="text-sm">Sube una imagen dental para ver la vista previa y análisis</p>
                 </div>
               )}
             </CardContent>
@@ -625,6 +833,48 @@ export function NewAnalysis() {
           </Card>
         </div>
       </div>
+
+      {/* PDF Preview Modal */}
+      {showPDFPreview && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg max-w-4xl max-h-[90vh] w-full flex flex-col">
+            <div className="flex justify-between items-center p-4 border-b">
+              <h3 className="text-lg font-semibold">Vista Previa del Reporte</h3>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowPDFPreview(false)}
+              >
+                <X className="w-4 h-4" />
+              </Button>
+            </div>
+            
+            <div className="flex-1 overflow-auto p-6 bg-gray-50">
+              <div className="bg-white p-8 rounded shadow-sm max-w-3xl mx-auto">
+                <pre className="whitespace-pre-wrap text-sm font-mono leading-relaxed">
+                  {generateReportContent()}
+                </pre>
+              </div>
+            </div>
+            
+            <div className="flex justify-end gap-3 p-4 border-t bg-gray-50">
+              <Button
+                variant="outline"
+                onClick={() => setShowPDFPreview(false)}
+              >
+                Cancelar
+              </Button>
+              <Button
+                className="bg-blue-600 hover:bg-blue-700"
+                onClick={handleDownloadPDF}
+              >
+                <Download className="w-4 h-4 mr-2" />
+                Descargar PDF
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
