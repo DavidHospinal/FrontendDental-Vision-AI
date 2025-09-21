@@ -183,20 +183,29 @@ export function ReportManagement() {
 
   // Función para mostrar vista previa
   const handlePreviewReport = async (report: any) => {
-    if (!useRealData) {
-      alert('Vista previa solo disponible para reportes reales');
-      return;
-    }
-
     try {
       setPreviewLoading(true);
       setPreviewReport(report);
       setShowPreview(true);
       
-      // Aquí podrías cargar detalles adicionales del reporte si es necesario
-      const reportDetails = await reportService.getReport(report.report_id);
-      if (reportDetails.success) {
-        setPreviewReport({ ...report, ...reportDetails.data });
+      // Para datos de localStorage, cargar detalles del análisis guardado
+      if (!useRealData) {
+        const savedAnalyses = LocalStorageManager.getAnalyses();
+        const matchingAnalysis = savedAnalyses.find((analysis: any) => 
+          analysis.id === report.id || 
+          (analysis.patientName === report.pacienteNombre && 
+           new Date(analysis.analysisDate).toDateString() === new Date(report.fecha).toDateString())
+        );
+        
+        if (matchingAnalysis) {
+          setPreviewReport({ ...report, analysisDetails: matchingAnalysis });
+        }
+      } else {
+        // Cargar detalles del backend para datos reales
+        const reportDetails = await reportService.getReport(report.report_id);
+        if (reportDetails.success) {
+          setPreviewReport({ ...report, ...reportDetails.data });
+        }
       }
     } catch (error) {
       console.error('Error loading report preview:', error);
@@ -224,7 +233,10 @@ export function ReportManagement() {
   const reportsData = useRealData ? realReports : realReports; // Siempre usar realReports (que incluye datos de localStorage)
   const statsData = useRealData ? realStats : realStats; // Siempre usar realStats (que incluye datos de localStorage)
 
-  const filteredReports = reportsData.filter(report => {
+  // Limitar a los últimos 4 reportes y luego aplicar filtros
+  const latestReports = reportsData.slice(-4);
+  
+  const filteredReports = latestReports.filter(report => {
     // Adaptar para estructura de datos (siempre localStorage ahora)
     const patientName = report.pacienteNombre || report.patient?.name || 'N/A';
     const filename = report.archivo || report.filename || report.file_path?.split('/').pop() || 'N/A';
@@ -531,18 +543,28 @@ export function ReportManagement() {
                           if (!shouldDownload) return;
                           
                           try {
-                            // Para datos de localStorage, generar PDF dinámicamente
+                            // Para datos de localStorage, obtener datos reales del análisis
+                            const savedAnalyses = LocalStorageManager.getAnalyses();
+                            const matchingAnalysis = savedAnalyses.find((analysis: any) => 
+                              analysis.id === report.id || 
+                              (analysis.patientName === report.pacienteNombre && 
+                               new Date(analysis.analysisDate).toDateString() === new Date(report.fecha).toDateString())
+                            );
+                            
                             const analysisData = {
                               id: report.id,
                               patientId: report.pacienteId || 'unknown',
                               patientName: report.pacienteNombre,
+                              patientAge: matchingAnalysis?.patientAge,
+                              patientPhone: matchingAnalysis?.patientPhone,
                               analysisDate: report.fecha,
-                              results: {
-                                dientesDetectados: 20, // Mock data
-                                cariesDetectadas: 2,
-                                confianza: 0.85
+                              results: matchingAnalysis?.results || {
+                                dientesDetectados: 0,
+                                cariesDetectadas: 0,
+                                confianza: 0
                               },
-                              confidence: 0.85
+                              confidence: matchingAnalysis?.confidence || 0,
+                              imageUrl: matchingAnalysis?.processedImageUrl || matchingAnalysis?.uploadedImage
                             };
                             
                             const pdfResult = await reportService.generateProfessionalFromAnalysis(analysisData);
