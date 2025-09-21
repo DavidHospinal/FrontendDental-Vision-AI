@@ -53,7 +53,7 @@ export function NewAnalysis() {
     loadPatients();
     loadRecentAnalyses();
     loadCurrentAnalysisState();
-  }, []);
+  }, []); // Empty dependency array to run only once
 
   // Guardar estado del análisis actual
   const saveCurrentAnalysisState = () => {
