@@ -1,7 +1,7 @@
 
-# Frontend Dental Vision AI
+# Dental Vision AI - Frontend
 
-Sistema de gestión dental profesional desarrollado en React con Tailwind CSS para análisis de imágenes dentales usando inteligencia artificial.
+Sistema profesional de gestión dental con análisis de imágenes mediante inteligencia artificial. Desarrollado en React 18 + TypeScript con diseño responsive y componentes accesibles.
 
 ## Características
 
@@ -24,13 +24,14 @@ Sistema de gestión dental profesional desarrollado en React con Tailwind CSS pa
 ## APIs Integradas
 
 ### Backend Principal (Render)
-- **URL**: https://backenddental-vision-ai.onrender.com
-- **Endpoints**: Pacientes, Citas, Reportes, Estadísticas
+- **URL**: https://dental-vision-ai-backend.onrender.com
+- **Endpoints**: Pacientes, Análisis, Reportes, Sistema
+- **Autenticación**: JWT con credenciales admin/admin123
 
 ### Modelo AI (HuggingFace)
-- **URL**: https://davidhosp-dental-vision-yolo12.hf.space
-- **Endpoint**: `/api/v1/analysis`
-- **Funcionalidad**: Análisis dental con YOLOv12
+- **Integración**: YOLOv12 para detección dental automatizada
+- **Análisis**: Detección de caries y condiciones dentales
+- **Formato**: Acepta imágenes JPG, PNG, WEBP
 
 ## Instalación
 
@@ -71,8 +72,73 @@ src/
 - **reportService**: Generación y descarga de reportes
 - **systemService**: Estadísticas y estado del sistema
 
-## Desarrollo
+## Scripts Disponibles
 
-- Servidor de desarrollo: `npm run dev`
-- Build de producción: `npm run build`
-- Servidor local: http://localhost:3000
+```bash
+# Desarrollo
+npm run dev              # Servidor de desarrollo (puerto 3000)
+npm run build            # Build optimizado para producción
+npm run preview          # Preview del build de producción
+npm run lint             # Verificación de tipos TypeScript
+npm run type-check       # Verificación completa de tipos
+npm run clean            # Limpiar archivos de build
+```
+
+## Despliegue en DigitalOcean
+
+Este proyecto está configurado para despliegue automático en DigitalOcean App Platform:
+
+1. **Build Command**: `npm run build`
+2. **Output Directory**: `build/`
+3. **Node.js Version**: 18+
+4. **Variables de Entorno**: Configuradas en `.env.production`
+
+### Configuración de DigitalOcean
+
+- **Tipo**: Static Site
+- **Build Phase**: Node.js buildpack
+- **Comando de Build**: `npm run build`
+- **Directorio de Salida**: `build`
+- **CDN**: Habilitado automáticamente
+
+## Variables de Entorno
+
+Copia `.env.example` a `.env` y configura las variables necesarias:
+
+```bash
+cp .env.example .env
+```
+
+Variables principales:
+- `VITE_API_BASE_URL`: URL del backend API
+- `VITE_NODE_ENV`: Entorno de ejecución
+- `VITE_DEBUG`: Modo debug para desarrollo
+
+## Desarrollo Local
+
+1. **Instalar dependencias**: `npm install`
+2. **Configurar variables**: Copiar `.env.example` a `.env`
+3. **Iniciar desarrollo**: `npm run dev`
+4. **Acceder**: http://localhost:3000
+5. **Login**: admin / admin123
+
+## Arquitectura
+
+### Frontend Stack
+- **React 18**: Librería principal
+- **TypeScript**: Tipado estático
+- **Vite**: Build tool y dev server
+- **Tailwind CSS**: Framework de estilos
+- **shadcn/ui**: Componentes base accesibles
+
+### Estructura de Servicios
+- **API Client**: Cliente HTTP centralizado
+- **Services**: Abstracción de endpoints
+- **Types**: Definiciones TypeScript
+- **Utils**: Utilidades compartidas
+
+## Estado del Proyecto
+
+**Estado**: Producción
+**Última actualización**: Enero 2025
+**Compatibilidad**: Modern browsers, ES2020+

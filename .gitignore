@@ -100,3 +100,33 @@ temp/
 
 # Backup files
 *.backup
+*.bak
+*.tmp
+
+# Vite cache
+.vite/
+
+# TypeScript specific
+*.tsbuildinfo
+
+# Stylelint cache
+.stylelintcache
+
+# OS generated files
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# WebStorm
+.idea/
+
+# Vim
+*.swp
+*.swo
+
+# Claude Code context (opcional)
+# .claude/
+
+# DigitalOcean App Platform
+.do/
