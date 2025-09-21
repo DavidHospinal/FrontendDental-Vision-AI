@@ -5,7 +5,7 @@ import { Label } from '../ui/label';
 import { Combobox } from '../ui/combobox';
 import { Slider } from '../ui/slider';
 import { Checkbox } from '../ui/checkbox';
-import { Upload, Image as ImageIcon, Settings, Play, User, Calendar, Activity, AlertCircle, ZoomIn, ZoomOut, X, Download } from 'lucide-react';
+import { Upload, Image as ImageIcon, Settings, Play, User, Calendar, Activity, AlertCircle, ZoomIn, ZoomOut, X, Download, Plus } from 'lucide-react';
 import { mockPatients, mockAnalyses } from '../../lib/mock-data';
 import { Badge } from '../ui/badge';
 import { Alert, AlertDescription } from '../ui/alert';
