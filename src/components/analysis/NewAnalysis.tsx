@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { Button } from '../ui/button';
 import { Label } from '../ui/label';
@@ -13,10 +13,12 @@ import { analysisService } from '../../services/analysisService';
 import { patientService } from '../../services/patientService';
 import { reportService } from '../../services/reportService';
 import { LocalStorageManager } from '../../utils/localStorageManager';
+import { useCurrentPatient } from '../../contexts/CurrentPatientContext';
 import type { Patient } from '../../types';
 import type { ComboboxOption } from '../ui/combobox';
 
 export function NewAnalysis() {
+  const { setCurrentPatient } = useCurrentPatient();
   const [selectedPatient, setSelectedPatient] = useState('');
   const [confidence, setConfidence] = useState([25]);
   const [analysisType, setAnalysisType] = useState('caries');
@@ -34,7 +36,20 @@ export function NewAnalysis() {
   const [recentAnalyses, setRecentAnalyses] = useState<any[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // Error boundary para capturar errores de localStorage
   useEffect(() => {
+    const handleError = (event: ErrorEvent) => {
+      if (event.error && event.error.name === 'QuotaExceededError') {
+        setError('⚠️ Almacenamiento local lleno. Haga clic en el botón para limpiar y continuar.');
+      }
+    };
+
+    window.addEventListener('error', handleError);
+    return () => window.removeEventListener('error', handleError);
+  }, []);
+
+  useEffect(() => {
+    console.log('🚀 NewAnalysis component mounted - loading initial data');
     loadPatients();
     loadRecentAnalyses();
     loadCurrentAnalysisState();
@@ -42,18 +57,48 @@ export function NewAnalysis() {
 
   // Guardar estado del análisis actual
   const saveCurrentAnalysisState = () => {
-    const currentState = {
-      selectedPatient,
-      confidence,
-      analysisType,
-      includeFDI,
-      uploadedImage,
-      analysisResult,
-      imageInfo,
-      processedImageUrl,
-      timestamp: Date.now()
-    };
-    localStorage.setItem('currentAnalysisState', JSON.stringify(currentState));
+    try {
+      const currentState = {
+        selectedPatient,
+        confidence,
+        analysisType,
+        includeFDI,
+        uploadedImage: uploadedImage && uploadedImage.length > 50000 ? null : uploadedImage, // Limitar imagen si es muy grande
+        analysisResult,
+        imageInfo,
+        processedImageUrl: processedImageUrl && processedImageUrl.length > 50000 ? null : processedImageUrl, // Limitar imagen procesada
+        timestamp: Date.now()
+      };
+      
+      console.log('💾 Saving analysis state (optimized):', {
+        ...currentState,
+        uploadedImage: currentState.uploadedImage ? 'Image data present' : null,
+        processedImageUrl: currentState.processedImageUrl ? 'Processed image present' : null
+      });
+      
+      localStorage.setItem('currentAnalysisState', JSON.stringify(currentState));
+      console.log('✅ Analysis state saved to localStorage');
+      
+    } catch (error) {
+      console.warn('❌ Error saving analysis state - localStorage full, cleaning up:', error);
+      
+      // Limpiar localStorage y reintentar
+      LocalStorageManager.emergencyCleanup();
+      
+      try {
+        const minimalState = {
+          selectedPatient,
+          confidence,
+          analysisType,
+          includeFDI,
+          timestamp: Date.now()
+        };
+        localStorage.setItem('currentAnalysisState', JSON.stringify(minimalState));
+        console.log('✅ Minimal analysis state saved after cleanup');
+      } catch (finalError) {
+        console.error('❌ Cannot save even minimal state:', finalError);
+      }
+    }
   };
 
   // Cargar estado del análisis al volver al módulo
@@ -118,6 +163,9 @@ export function NewAnalysis() {
     // Limpiar estado persistido
     clearCurrentAnalysisState();
     
+    // Limpiar paciente actual del sidebar
+    setCurrentPatient(null);
+    
     // Reset file input
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
@@ -126,18 +174,42 @@ export function NewAnalysis() {
     console.log('🆕 Nuevo análisis iniciado - todos los datos limpiados');
   };
 
+  // Actualizar paciente actual en el sidebar cuando se seleccione
+  useEffect(() => {
+    if (selectedPatient && patients.length > 0) {
+      const patient = patients.find(p => p.id === selectedPatient);
+      if (patient) {
+        console.log('👤 Updating current patient in sidebar:', patient);
+        setCurrentPatient(patient);
+      }
+    }
+  }, [selectedPatient, patients, setCurrentPatient]);
+
+  // Debounced save function para evitar loops infinitos
+  const debouncedSave = useCallback(
+    (() => {
+      let timeoutId: NodeJS.Timeout;
+      return () => {
+        clearTimeout(timeoutId);
+        timeoutId = setTimeout(() => {
+          if (selectedPatient || uploadedImage || analysisResult) {
+            console.log('💾 Guardando estado del análisis (debounced):', {
+              selectedPatient,
+              hasImage: !!uploadedImage,
+              hasResult: !!analysisResult
+            });
+            saveCurrentAnalysisState();
+          }
+        }, 1000); // Esperar 1 segundo antes de guardar
+      };
+    })(),
+    [selectedPatient, uploadedImage, analysisResult]
+  );
+
   // Guardar estado automáticamente cuando cambien datos importantes
   useEffect(() => {
-    // Solo guardar si hay datos significativos que vale la pena persistir
-    if (selectedPatient || uploadedImage || analysisResult) {
-      console.log('💾 Guardando estado del análisis:', {
-        selectedPatient,
-        hasImage: !!uploadedImage,
-        hasResult: !!analysisResult
-      });
-      saveCurrentAnalysisState();
-    }
-  }, [selectedPatient, confidence, analysisType, includeFDI, uploadedImage, analysisResult, processedImageUrl]);
+    debouncedSave();
+  }, [selectedPatient, confidence, analysisType, includeFDI, uploadedImage, analysisResult, processedImageUrl, debouncedSave]);
 
   const loadRecentAnalyses = () => {
     try {
@@ -546,6 +618,20 @@ Los resultados no sustituyen el criterio clínico profesional.
           <AlertCircle className="h-4 w-4 text-orange-600" />
           <AlertDescription className="text-orange-800">
             {error}
+            {error.includes('QuotaExceeded') && (
+              <div className="mt-2">
+                <Button
+                  onClick={() => {
+                    LocalStorageManager.emergencyCleanup();
+                    clearCurrentAnalysisState();
+                    window.location.reload();
+                  }}
+                  className="bg-red-600 hover:bg-red-700 text-white text-xs px-3 py-1"
+                >
+                  🧹 Limpiar Almacenamiento y Recargar
+                </Button>
+              </div>
+            )}
           </AlertDescription>
         </Alert>
       )}

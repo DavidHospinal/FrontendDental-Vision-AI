@@ -132,17 +132,59 @@ export const reportService = {
     results: any
     imageUrl?: string
     confidence: number
-  }): Promise<{ success: boolean; filename?: string; downloadUrl?: string; error?: string }> {
-    // Usar directamente el fallback text para evitar errores de backend
-    console.log('📄 Generando reporte de texto profesional (fallback activo para demo)');
+  }): Promise<{ success: boolean; filename?: string; downloadUrl?: string; error?: string; isRealPDF?: boolean }> {
     
-    const fallbackReport = this.generateFallbackReport(analysisData);
-    
-    return {
-      success: true,
-      filename: fallbackReport.filename,
-      downloadUrl: 'data:text/plain;charset=utf-8,' + encodeURIComponent(fallbackReport.content)
-    };
+    try {
+      console.log('📄 Generando reporte PDF profesional con estilos...');
+      
+      // Dynamic import of PDF generator
+      const { ProfessionalPDFGenerator } = await import('../utils/pdfGenerator');
+      
+      // Transform data for PDF generator
+      const pdfData = {
+        patientName: analysisData.patientName,
+        patientAge: analysisData.patientAge,
+        patientPhone: analysisData.patientPhone,
+        analysisDate: analysisData.analysisDate,
+        results: {
+          dientesDetectados: analysisData.results?.dientesDetectados || 0,
+          cariesDetectadas: analysisData.results?.cariesDetectadas || 0,
+          confianza: analysisData.results?.confianza || analysisData.confidence || 0,
+          recomendaciones: analysisData.results?.recomendaciones || [],
+          fdi: analysisData.results?.fdi || []
+        },
+        imageUrl: analysisData.imageUrl
+      };
+      
+      // Generate professional PDF blob
+      const pdfBlob = await ProfessionalPDFGenerator.generateDentalReport(pdfData);
+      
+      // Create object URL for the blob
+      const pdfUrl = URL.createObjectURL(pdfBlob);
+      const filename = `reporte_dental_${analysisData.patientName.replace(/\s/g, '_')}_${new Date().toISOString().split('T')[0]}.pdf`;
+      
+      console.log('✅ PDF profesional generado exitosamente');
+      
+      return {
+        success: true,
+        filename,
+        downloadUrl: pdfUrl,
+        isRealPDF: true
+      };
+      
+    } catch (error) {
+      console.warn('Error generando PDF profesional, usando fallback:', error);
+      
+      // Fallback to text report if PDF generation fails
+      const fallbackReport = this.generateFallbackReport(analysisData);
+      
+      return {
+        success: true,
+        filename: fallbackReport.filename,
+        downloadUrl: 'data:text/plain;charset=utf-8,' + encodeURIComponent(fallbackReport.content),
+        isRealPDF: false
+      };
+    }
 
     // Código original comentado para evitar error 500 en demo
     /*

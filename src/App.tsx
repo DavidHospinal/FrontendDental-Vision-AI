@@ -9,6 +9,7 @@ import { NewPatient } from './components/patients/NewPatient';
 import { AppointmentManagement } from './components/appointments/AppointmentManagement';
 import { NewAnalysis } from './components/analysis/NewAnalysis';
 import { ReportManagement } from './components/reports/ReportManagement';
+import { CurrentPatientProvider } from './contexts/CurrentPatientContext';
 
 export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -54,31 +55,33 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 flex">
-      {/* Sidebar */}
-      <Sidebar
-        currentPage={currentPage}
-        onPageChange={handlePageChange}
-        isMobileOpen={isMobileMenuOpen}
-        onMobileToggle={handleMobileMenuToggle}
-      />
-      
-      {/* Main Content */}
-      <div className="flex-1 flex flex-col">
-        {/* Header */}
-        <Header
-          onMobileMenuToggle={handleMobileMenuToggle}
-          currentUser={currentUser}
+    <CurrentPatientProvider>
+      <div className="min-h-screen bg-gray-50 flex">
+        {/* Sidebar */}
+        <Sidebar
+          currentPage={currentPage}
+          onPageChange={handlePageChange}
+          isMobileOpen={isMobileMenuOpen}
+          onMobileToggle={handleMobileMenuToggle}
         />
         
-        {/* Page Content */}
-        <main className="flex-1 overflow-y-auto">
-          {renderCurrentPage()}
-        </main>
+        {/* Main Content */}
+        <div className="flex-1 flex flex-col">
+          {/* Header */}
+          <Header
+            onMobileMenuToggle={handleMobileMenuToggle}
+            currentUser={currentUser}
+          />
+          
+          {/* Page Content */}
+          <main className="flex-1 overflow-y-auto">
+            {renderCurrentPage()}
+          </main>
 
-        {/* Footer */}
-        <Footer />
+          {/* Footer */}
+          <Footer />
+        </div>
       </div>
-    </div>
+    </CurrentPatientProvider>
   );
 }

@@ -11,6 +11,7 @@ import {
   Zap
 } from 'lucide-react';
 import dentalLogo from 'figma:asset/9f1976fbdbe80c97c8cc08c6d3d8369c5f25c2c8.png';
+import { useCurrentPatient } from '../../contexts/CurrentPatientContext';
 
 interface SidebarProps {
   currentPage: string;
@@ -28,6 +29,7 @@ const menuItems = [
 ];
 
 export function Sidebar({ currentPage, onPageChange, isMobileOpen, onMobileToggle }: SidebarProps) {
+  const { currentPatient } = useCurrentPatient();
   return (
     <>
       {/* Mobile Overlay */}
@@ -93,10 +95,23 @@ export function Sidebar({ currentPage, onPageChange, isMobileOpen, onMobileToggl
         <div className="p-4 border-t border-gray-600 flex-shrink-0">
           <div className="text-sm">
             <p className="text-gray-300 mb-1">Paciente Actual</p>
-            <p className="font-medium text-white">María González</p>
-            <p className="text-xs text-gray-400">32 años • IP: 2024-156</p>
-            <p className="text-xs text-gray-400">Última visita: 19/09/2024</p>
-            <p className="text-xs text-blue-300">Estado: En consulta</p>
+            {currentPatient ? (
+              <>
+                <p className="font-medium text-white">{currentPatient.nombre}</p>
+                <p className="text-xs text-gray-400">
+                  {currentPatient.edad ? `${currentPatient.edad} años` : 'Edad no especificada'} • ID: {currentPatient.id}
+                </p>
+                <p className="text-xs text-gray-400">
+                  Tel: {currentPatient.telefono || 'No especificado'}
+                </p>
+                <p className="text-xs text-blue-300">Estado: {currentPatient.estado || 'Seleccionado para análisis'}</p>
+              </>
+            ) : (
+              <>
+                <p className="font-medium text-gray-400">Sin paciente seleccionado</p>
+                <p className="text-xs text-gray-500">Selecciona un paciente en Nuevo Análisis</p>
+              </>
+            )}
           </div>
         </div>
       </aside>
