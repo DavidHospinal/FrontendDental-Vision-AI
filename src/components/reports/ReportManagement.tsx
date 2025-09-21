@@ -528,7 +528,7 @@ export function ReportManagement() {
                         size="sm" 
                         className="flex-1"
                         onClick={() => handlePreviewReport(report)}
-                        disabled={!useRealData || report.file_exists === false}
+                        disabled={false}
                       >
                         <Eye className="w-4 h-4 mr-1" />
                         Vista Previa
@@ -656,7 +656,7 @@ export function ReportManagement() {
                       variant="outline" 
                       size="sm"
                       onClick={() => handlePreviewReport(report)}
-                      disabled={!useRealData || report.file_exists === false}
+                      disabled={false}
                     >
                       <Eye className="w-4 h-4" />
                     </Button>
@@ -670,18 +670,28 @@ export function ReportManagement() {
                         if (!shouldDownload) return;
                         
                         try {
-                          // Para datos de localStorage, generar PDF dinámicamente
+                          // Para datos de localStorage, obtener datos reales del análisis
+                          const savedAnalyses = LocalStorageManager.getAnalyses();
+                          const matchingAnalysis = savedAnalyses.find((analysis: any) => 
+                            analysis.id === report.id || 
+                            (analysis.patientName === report.pacienteNombre && 
+                             new Date(analysis.analysisDate).toDateString() === new Date(report.fecha).toDateString())
+                          );
+                          
                           const analysisData = {
                             id: report.id,
                             patientId: report.pacienteId || 'unknown',
                             patientName: report.pacienteNombre,
+                            patientAge: matchingAnalysis?.patientAge,
+                            patientPhone: matchingAnalysis?.patientPhone,
                             analysisDate: report.fecha,
-                            results: {
-                              dientesDetectados: 20, // Mock data
-                              cariesDetectadas: 2,
-                              confianza: 0.85
+                            results: matchingAnalysis?.results || {
+                              dientesDetectados: 0,
+                              cariesDetectadas: 0,
+                              confianza: 0
                             },
-                            confidence: 0.85
+                            confidence: matchingAnalysis?.confidence || 0,
+                            imageUrl: matchingAnalysis?.processedImageUrl || matchingAnalysis?.uploadedImage
                           };
                           
                           const pdfResult = await reportService.generateProfessionalFromAnalysis(analysisData);

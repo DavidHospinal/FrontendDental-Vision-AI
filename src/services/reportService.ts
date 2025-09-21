@@ -257,7 +257,7 @@ RESULTADOS DEL ANÁLISIS:
 - Total de Dientes Detectados: ${analysisData.results?.dientesDetectados || 0}
 - Dientes Sanos: ${(analysisData.results?.dientesDetectados || 0) - (analysisData.results?.cariesDetectadas || 0)}
 - Caries Detectadas: ${analysisData.results?.cariesDetectadas || 0}
-- Confianza del Análisis: ${(analysisData.results?.confianza || 0) * 100}%
+- Confianza del Análisis: ${analysisData.results?.confianza || 0}%
 
 RECOMENDACIONES:
 ${analysisData.results?.recomendaciones?.map((rec: string, i: number) => `${i + 1}. ${rec}`).join('\n') || 'No hay recomendaciones disponibles'}

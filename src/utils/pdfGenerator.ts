@@ -99,7 +99,7 @@ export class ProfessionalPDFGenerator {
       const dientesDetectados = data.results.dientesDetectados || 0;
       const cariesDetectadas = data.results.cariesDetectadas || 0;
       const dientesSanos = dientesDetectados - cariesDetectadas;
-      const confianza = ((data.results.confianza || 0) * 100).toFixed(1);
+      const confianza = (data.results.confianza || 0).toFixed(1);
 
       doc.text(`Total de dientes detectados: ${dientesDetectados}`, margin + 5, currentY + 10);
       doc.text(`Dientes sanos: ${dientesSanos}`, margin + 5, currentY + 18);
