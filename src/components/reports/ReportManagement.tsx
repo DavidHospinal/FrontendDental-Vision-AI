@@ -220,50 +220,40 @@ export function ReportManagement() {
     setShowStorageManager(true);
   };
 
-  // Usar datos reales o mock según disponibilidad
-  const reportsData = useRealData ? realReports : mockReports;
-  const statsData = useRealData ? realStats : mockStats;
+  // Usar datos reales o localStorage (no mock)
+  const reportsData = useRealData ? realReports : realReports; // Siempre usar realReports (que incluye datos de localStorage)
+  const statsData = useRealData ? realStats : realStats; // Siempre usar realStats (que incluye datos de localStorage)
 
   const filteredReports = reportsData.filter(report => {
-    // Adaptar para estructura de datos reales vs mock
-    const patientName = useRealData 
-      ? (report.patient?.name || 'N/A')
-      : report.pacienteNombre;
-    const filename = useRealData 
-      ? (report.filename || report.file_path?.split('/').pop() || 'N/A')
-      : report.archivo;
-    const reportType = useRealData 
-      ? report.report_type || 'individual'
-      : report.tipo;
+    // Adaptar para estructura de datos (siempre localStorage ahora)
+    const patientName = report.pacienteNombre || report.patient?.name || 'N/A';
+    const filename = report.archivo || report.filename || report.file_path?.split('/').pop() || 'N/A';
+    const reportType = report.tipo || report.report_type || 'individual';
 
     const matchesSearch = patientName.toLowerCase().includes(searchTerm.toLowerCase()) ||
                          filename.toLowerCase().includes(searchTerm.toLowerCase());
     
-    // Mapear tipos de reporte reales a tipos de filtro
+    // Mapear tipos de reporte a tipos de filtro
     let typeForFilter = reportType;
-    if (useRealData) {
-      switch (reportType) {
-        case 'individual':
-          typeForFilter = 'analisis';
-          break;
-        case 'comparative':
-          typeForFilter = 'diagnostico';
-          break;
-        case 'summary':
-          typeForFilter = 'tratamiento';
-          break;
-        default:
-          typeForFilter = 'analisis';
-      }
+    switch (reportType) {
+      case 'individual':
+        typeForFilter = 'analisis';
+        break;
+      case 'comparative':
+        typeForFilter = 'diagnostico';
+        break;
+      case 'summary':
+        typeForFilter = 'tratamiento';
+        break;
+      default:
+        typeForFilter = 'analisis';
     }
     
     const matchesType = filterType === 'all' || typeForFilter === filterType;
     
     let matchesDate = true;
     if (filterDate !== 'all') {
-      const reportDateStr = useRealData 
-        ? (report.created_at || report.generated_at)
-        : report.fecha;
+      const reportDateStr = report.fecha || report.created_at || report.generated_at;
       const reportDate = new Date(reportDateStr);
       const today = new Date();
       
@@ -361,7 +351,7 @@ export function ReportManagement() {
             <CardContent className="p-6 text-center">
               <FileText className="w-8 h-8 text-blue-600 mx-auto mb-2" />
               <div className="text-2xl font-semibold text-gray-900">
-                {useRealData ? (statsData?.total_reports || 0) : mockStats.reportesGenerados}
+                {statsData?.total_reports || 0}
               </div>
               <p className="text-gray-600">Total Reportes</p>
             </CardContent>
@@ -370,10 +360,7 @@ export function ReportManagement() {
             <CardContent className="p-6 text-center">
               <BarChart3 className="w-8 h-8 text-green-600 mx-auto mb-2" />
               <div className="text-2xl font-semibold text-gray-900">
-                {useRealData 
-                  ? (statsData?.reports_by_type?.individual || 0)
-                  : mockReports.filter(r => r.tipo === 'analisis').length
-                }
+                {statsData?.reports_by_type?.individual || 0}
               </div>
               <p className="text-gray-600">Análisis</p>
             </CardContent>
@@ -382,10 +369,7 @@ export function ReportManagement() {
             <CardContent className="p-6 text-center">
               <FileText className="w-8 h-8 text-orange-600 mx-auto mb-2" />
               <div className="text-2xl font-semibold text-gray-900">
-                {useRealData 
-                  ? (statsData?.reports_by_type?.comparative || 0)
-                  : mockReports.filter(r => r.tipo === 'diagnostico').length
-                }
+                {statsData?.reports_by_type?.comparative || 0}
               </div>
               <p className="text-gray-600">Diagnósticos</p>
             </CardContent>
@@ -394,10 +378,7 @@ export function ReportManagement() {
             <CardContent className="p-6 text-center">
               <FileText className="w-8 h-8 text-purple-600 mx-auto mb-2" />
               <div className="text-2xl font-semibold text-gray-900">
-                {useRealData 
-                  ? (statsData?.reports_by_type?.summary || 0)
-                  : mockReports.filter(r => r.tipo === 'tratamiento').length
-                }
+                {statsData?.reports_by_type?.summary || 0}
               </div>
               <p className="text-gray-600">Tratamientos</p>
             </CardContent>
@@ -468,7 +449,7 @@ export function ReportManagement() {
           </div>
           
           <div className="mt-4 text-sm text-gray-600">
-            Mostrando {filteredReports.length} de {mockReports.length} reportes
+            Mostrando {filteredReports.length} de {reportsData.length} reportes
           </div>
         </CardContent>
       </Card>
@@ -499,33 +480,25 @@ export function ReportManagement() {
                         )}
                         <div>
                           <h3 className="font-medium">
-                            {useRealData 
-                              ? (report.patient?.name || 'N/A')
-                              : report.pacienteNombre
-                            }
+                            {report.pacienteNombre || report.patient?.name || 'N/A'}
                           </h3>
                           <p className="text-sm text-gray-500">
-                            {useRealData 
-                              ? (report.filename || report.file_path?.split('/').pop() || 'N/A')
-                              : report.archivo
-                            }
+                            {report.archivo || report.filename || report.file_path?.split('/').pop() || 'N/A'}
                           </p>
                         </div>
                       </div>
-                      {getTypeBadge(useRealData 
-                        ? (['individual', 'comparative', 'summary'].includes(report.report_type) 
+                      {getTypeBadge(
+                        report.tipo || 
+                        (['individual', 'comparative', 'summary'].includes(report.report_type) 
                            ? (report.report_type === 'individual' ? 'analisis' 
                               : report.report_type === 'comparative' ? 'diagnostico' 
                               : 'tratamiento')
                            : 'analisis')
-                        : report.tipo
                       )}
                     </div>
                     
                     <div className="text-sm text-gray-600 mb-4">
-                      <p>Fecha: {new Date(useRealData 
-                        ? (report.created_at || report.generated_at)
-                        : report.fecha).toLocaleDateString('es-ES')}</p>
+                      <p>Fecha: {new Date(report.fecha || report.created_at || report.generated_at).toLocaleDateString('es-ES')}</p>
                       <p>
                         {useRealData 
                           ? `Report ID: ${report.report_id || 'N/A'}`
@@ -863,7 +836,7 @@ export function ReportManagement() {
 
       {/* Storage Management Dialog */}
       <Dialog open={showStorageManager} onOpenChange={setShowStorageManager}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-w-2xl bg-white text-gray-900 border border-gray-200 shadow-xl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Settings className="w-5 h-5 text-blue-600" />
@@ -878,21 +851,21 @@ export function ReportManagement() {
             {/* Estadísticas de almacenamiento */}
             {storageStats && (
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <Card>
+                <Card className="bg-white border border-gray-200">
                   <CardContent className="p-4 text-center">
                     <FileText className="w-8 h-8 text-blue-600 mx-auto mb-2" />
                     <div className="text-2xl font-semibold">{storageStats.totalAnalyses}</div>
                     <p className="text-sm text-gray-600">Análisis guardados</p>
                   </CardContent>
                 </Card>
-                <Card>
+                <Card className="bg-white border border-gray-200">
                   <CardContent className="p-4 text-center">
                     <BarChart3 className="w-8 h-8 text-green-600 mx-auto mb-2" />
                     <div className="text-2xl font-semibold">{storageStats.storageSize.toFixed(1)}</div>
                     <p className="text-sm text-gray-600">MB usados</p>
                   </CardContent>
                 </Card>
-                <Card>
+                <Card className="bg-white border border-gray-200">
                   <CardContent className="p-4 text-center">
                     <AlertCircle className="w-8 h-8 text-orange-600 mx-auto mb-2" />
                     <div className="text-sm font-semibold">
@@ -904,7 +877,7 @@ export function ReportManagement() {
                     <p className="text-sm text-gray-600">Análisis más antiguo</p>
                   </CardContent>
                 </Card>
-                <Card>
+                <Card className="bg-white border border-gray-200">
                   <CardContent className="p-4 text-center">
                     <Plus className="w-8 h-8 text-purple-600 mx-auto mb-2" />
                     <div className="text-sm font-semibold">
@@ -920,7 +893,7 @@ export function ReportManagement() {
             )}
 
             {/* Opciones de limpieza */}
-            <Card>
+            <Card className="bg-white border border-gray-200">
               <CardHeader>
                 <CardTitle className="text-lg">Opciones de Limpieza Automática</CardTitle>
                 <CardDescription>
@@ -931,7 +904,7 @@ export function ReportManagement() {
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <Button 
                     variant="outline" 
-                    className="h-16 flex-col gap-2"
+                    className="h-16 flex-col gap-2 bg-white text-gray-900 border-gray-300 hover:bg-gray-50"
                     onClick={() => handleCleanupStorage(7)}
                   >
                     <Trash2 className="w-5 h-5 text-blue-600" />
@@ -939,7 +912,7 @@ export function ReportManagement() {
                   </Button>
                   <Button 
                     variant="outline" 
-                    className="h-16 flex-col gap-2"
+                    className="h-16 flex-col gap-2 bg-white text-gray-900 border-gray-300 hover:bg-gray-50"
                     onClick={() => handleCleanupStorage(30)}
                   >
                     <Trash2 className="w-5 h-5 text-orange-600" />
@@ -947,7 +920,7 @@ export function ReportManagement() {
                   </Button>
                   <Button 
                     variant="outline" 
-                    className="h-16 flex-col gap-2"
+                    className="h-16 flex-col gap-2 bg-white text-gray-900 border-gray-300 hover:bg-gray-50"
                     onClick={() => handleCleanupStorage(90)}
                   >
                     <Trash2 className="w-5 h-5 text-red-600" />
@@ -977,7 +950,11 @@ export function ReportManagement() {
           </div>
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setShowStorageManager(false)}>
+            <Button 
+              variant="outline" 
+              onClick={() => setShowStorageManager(false)}
+              className="text-gray-900 border-gray-300 bg-white hover:bg-gray-50"
+            >
               Cerrar
             </Button>
             <Button 
@@ -985,7 +962,7 @@ export function ReportManagement() {
                 setStorageStats(LocalStorageManager.getStorageStats());
                 loadData();
               }}
-              className="bg-blue-600 hover:bg-blue-700"
+              className="bg-blue-600 hover:bg-blue-700 text-white"
             >
               Actualizar
             </Button>
