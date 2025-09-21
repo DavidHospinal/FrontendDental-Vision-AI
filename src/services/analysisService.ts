@@ -3,6 +3,28 @@ import { API_CONFIG } from '@/config/api'
 import type { DentalAnalysis, ApiResponse } from '@/types/api'
 
 export const analysisService = {
+  // Save analysis to backend
+  async saveAnalysis(analysisData: {
+    patientId: string;
+    analysisDate: string;
+    results: any;
+    imageUrl?: string;
+    confidence: number;
+    analysisType: string;
+  }): Promise<ApiResponse<any>> {
+    try {
+      const response = await backendClient.post<ApiResponse<any>>('/api/v1/analysis/save', analysisData);
+      return response;
+    } catch (error) {
+      console.error('Error saving analysis to backend:', error);
+      return {
+        success: false,
+        message: 'Error saving analysis to backend',
+        data: null
+      };
+    }
+  },
+
   // Analyze dental image using HuggingFace Gradio model
   async analyzeImage(
     imageFile: File, 

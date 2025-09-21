@@ -268,13 +268,18 @@ export function NewAnalysis() {
         includeFDI: includeFDI
       };
 
-      // Guardar en localStorage
+      // Guardar en localStorage (backup)
       const existingAnalyses = JSON.parse(localStorage.getItem('savedAnalyses') || '[]');
       existingAnalyses.push(savedAnalysis);
       localStorage.setItem('savedAnalyses', JSON.stringify(existingAnalyses));
 
       // Actualizar lista de análisis recientes
       loadRecentAnalyses();
+      
+      // Notificar cambio para que otros componentes se actualicen
+      window.dispatchEvent(new CustomEvent('localAnalysisUpdated'));
+
+      // Nota: Backend save endpoint no implementado aún - usando solo localStorage para demo
 
       // Preguntar si quiere generar PDF profesional
       const generatePDF = confirm(`✅ Análisis guardado exitosamente\n\nPaciente: ${selectedPatientInfo.nombre}\nFecha: ${new Date().toLocaleDateString('es-ES')}\nResultados: ${analysisResult.dientesDetectados - analysisResult.cariesDetectadas} dientes sanos, ${analysisResult.cariesDetectadas} caries detectadas\n\n📋 ¿Desea generar un reporte PDF profesional ahora?`);

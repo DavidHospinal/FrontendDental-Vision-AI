@@ -23,7 +23,7 @@ export function ReportManagement() {
   const [patients, setPatients] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [useRealData, setUseRealData] = useState(true);
+  const [useRealData, setUseRealData] = useState(false); // Start with localStorage for demo
   
   // Estados para vista previa
   const [previewReport, setPreviewReport] = useState<any>(null);
@@ -33,41 +33,102 @@ export function ReportManagement() {
   // Cargar datos del backend
   useEffect(() => {
     loadData();
+    
+    // Escuchar cambios en localStorage para recargar datos
+    const handleStorageChange = () => {
+      loadData();
+    };
+    
+    window.addEventListener('storage', handleStorageChange);
+    
+    // Custom event para cambios internos de localStorage
+    window.addEventListener('localAnalysisUpdated', handleStorageChange);
+    
+    return () => {
+      window.removeEventListener('storage', handleStorageChange);
+      window.removeEventListener('localAnalysisUpdated', handleStorageChange);
+    };
   }, []);
 
   const loadData = async () => {
-    if (!useRealData) {
-      setIsLoading(false);
-      return;
-    }
-
     try {
       setIsLoading(true);
       setError(null);
       
-      // Cargar reportes, estadísticas y pacientes en paralelo
-      const [reportsResponse, statsResponse, patientsResponse] = await Promise.all([
-        reportService.getReports(1, 100),
-        reportService.getReportStatistics(),
-        patientService.getPatients()
-      ]);
+      if (useRealData) {
+        // Intentar cargar datos reales del backend
+        const [reportsResponse, statsResponse, patientsResponse] = await Promise.all([
+          reportService.getReports(1, 100),
+          reportService.getReportStatistics(),
+          patientService.getPatients()
+        ]);
 
-      if (reportsResponse.success) {
-        setRealReports(reportsResponse.data.reports || []);
-      }
-      
-      if (statsResponse.success) {
-        setRealStats(statsResponse.data);
-      }
-      
-      if (patientsResponse.success) {
-        setPatients(patientsResponse.data || []);
+        if (reportsResponse.success) {
+          setRealReports(reportsResponse.data.reports || []);
+        }
+        
+        if (statsResponse.success) {
+          setRealStats(statsResponse.data);
+        }
+        
+        if (patientsResponse.success) {
+          setPatients(patientsResponse.data || []);
+        }
+      } else {
+        // Cargar datos de localStorage como fallback
+        const savedAnalyses = JSON.parse(localStorage.getItem('savedAnalyses') || '[]');
+        const savedPatients = JSON.parse(localStorage.getItem('patients') || '[]');
+        
+        // Convertir análisis guardados a formato de reportes
+        const localReports = savedAnalyses.map((analysis: any, index: number) => ({
+          id: analysis.id || index.toString(),
+          report_id: analysis.id || index.toString(),
+          pacienteNombre: analysis.patientName,
+          archivo: `reporte_${analysis.patientName?.replace(/\s/g, '_')}_${new Date(analysis.analysisDate).toISOString().split('T')[0]}.pdf`,
+          fecha: analysis.analysisDate,
+          tipo: 'analisis',
+          report_type: 'individual',
+          created_at: analysis.analysisDate,
+          patient: { name: analysis.patientName },
+          filename: `reporte_${analysis.patientName?.replace(/\s/g, '_')}_${new Date(analysis.analysisDate).toISOString().split('T')[0]}.pdf`,
+          file_exists: true
+        }));
+        
+        setRealReports(localReports);
+        setPatients(savedPatients);
+        
+        // Estadísticas básicas de localStorage
+        setRealStats({
+          total_reports: localReports.length,
+          reports_by_type: {
+            individual: localReports.length,
+            comparative: 0,
+            summary: 0
+          }
+        });
       }
 
     } catch (err) {
       console.error('Error loading reports data:', err);
-      setError('Error al cargar los datos. Usando datos de demostración.');
-      setUseRealData(false); // Fallback to mock data
+      setError('Error al cargar los datos. Mostrando datos locales.');
+      setUseRealData(false);
+      
+      // Fallback a datos de localStorage
+      const savedAnalyses = JSON.parse(localStorage.getItem('savedAnalyses') || '[]');
+      const localReports = savedAnalyses.map((analysis: any, index: number) => ({
+        id: analysis.id || index.toString(),
+        report_id: analysis.id || index.toString(),
+        pacienteNombre: analysis.patientName,
+        archivo: `reporte_${analysis.patientName?.replace(/\s/g, '_')}.pdf`,
+        fecha: analysis.analysisDate,
+        tipo: 'analisis',
+        report_type: 'individual',
+        created_at: analysis.analysisDate,
+        patient: { name: analysis.patientName },
+        filename: `reporte_${analysis.patientName?.replace(/\s/g, '_')}.pdf`,
+        file_exists: true
+      }));
+      setRealReports(localReports);
     } finally {
       setIsLoading(false);
     }
