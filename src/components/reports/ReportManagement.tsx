@@ -5,11 +5,12 @@ import { Input } from '../ui/input';
 import { Badge } from '../ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
-import { Search, Download, Trash2, Share, Eye, FileText, Filter, BarChart3, Plus, AlertCircle, Loader2 } from 'lucide-react';
+import { Search, Download, Trash2, Share, Eye, FileText, Filter, BarChart3, Plus, AlertCircle, Loader2, Settings } from 'lucide-react';
 import { mockReports, mockStats } from '../../lib/mock-data';
 import { Report } from '../../types';
 import { reportService } from '../../services/reportService';
 import { patientService } from '../../services/patientService';
+import { LocalStorageManager } from '../../utils/localStorageManager';
 
 export function ReportManagement() {
   const [searchTerm, setSearchTerm] = useState('');
@@ -29,6 +30,10 @@ export function ReportManagement() {
   const [previewReport, setPreviewReport] = useState<any>(null);
   const [showPreview, setShowPreview] = useState(false);
   const [previewLoading, setPreviewLoading] = useState(false);
+  
+  // Estados para gestión de almacenamiento
+  const [storageStats, setStorageStats] = useState<any>(null);
+  const [showStorageManager, setShowStorageManager] = useState(false);
 
   // Cargar datos del backend
   useEffect(() => {
@@ -55,6 +60,9 @@ export function ReportManagement() {
       setIsLoading(true);
       setError(null);
       
+      // Cargar estadísticas de almacenamiento
+      setStorageStats(LocalStorageManager.getStorageStats());
+      
       if (useRealData) {
         // Intentar cargar datos reales del backend
         const [reportsResponse, statsResponse, patientsResponse] = await Promise.all([
@@ -76,7 +84,7 @@ export function ReportManagement() {
         }
       } else {
         // Cargar datos de localStorage como fallback
-        const savedAnalyses = JSON.parse(localStorage.getItem('savedAnalyses') || '[]');
+        const savedAnalyses = LocalStorageManager.getAnalyses();
         const savedPatients = JSON.parse(localStorage.getItem('patients') || '[]');
         
         // Convertir análisis guardados a formato de reportes
@@ -114,7 +122,7 @@ export function ReportManagement() {
       setUseRealData(false);
       
       // Fallback a datos de localStorage
-      const savedAnalyses = JSON.parse(localStorage.getItem('savedAnalyses') || '[]');
+      const savedAnalyses = LocalStorageManager.getAnalyses();
       const localReports = savedAnalyses.map((analysis: any, index: number) => ({
         id: analysis.id || index.toString(),
         report_id: analysis.id || index.toString(),
@@ -196,6 +204,20 @@ export function ReportManagement() {
     } finally {
       setPreviewLoading(false);
     }
+  };
+
+  // Función para limpiar almacenamiento automáticamente
+  const handleCleanupStorage = (daysToKeep: number) => {
+    const removedCount = LocalStorageManager.cleanupByDate(daysToKeep);
+    setStorageStats(LocalStorageManager.getStorageStats());
+    loadData();
+    alert(`🗑️ Limpieza completada: eliminados ${removedCount} análisis anteriores a ${daysToKeep} días`);
+  };
+
+  // Función para mostrar gestión de almacenamiento
+  const handleShowStorageManager = () => {
+    setStorageStats(LocalStorageManager.getStorageStats());
+    setShowStorageManager(true);
   };
 
   // Usar datos reales o mock según disponibilidad
@@ -827,13 +849,149 @@ export function ReportManagement() {
               <Download className="w-6 h-6" />
               Exportar Todo
             </Button>
-            <Button variant="outline" className="h-20 flex-col gap-2">
-              <Share className="w-6 h-6" />
-              Compartir Lote
+            <Button 
+              variant="outline" 
+              className="h-20 flex-col gap-2"
+              onClick={handleShowStorageManager}
+            >
+              <Settings className="w-6 h-6" />
+              Gestión de Almacenamiento
             </Button>
           </div>
         </CardContent>
       </Card>
+
+      {/* Storage Management Dialog */}
+      <Dialog open={showStorageManager} onOpenChange={setShowStorageManager}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Settings className="w-5 h-5 text-blue-600" />
+              Gestión de Almacenamiento Local
+            </DialogTitle>
+            <DialogDescription>
+              Gestiona el espacio de almacenamiento y elimina análisis antiguos
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="space-y-6">
+            {/* Estadísticas de almacenamiento */}
+            {storageStats && (
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <Card>
+                  <CardContent className="p-4 text-center">
+                    <FileText className="w-8 h-8 text-blue-600 mx-auto mb-2" />
+                    <div className="text-2xl font-semibold">{storageStats.totalAnalyses}</div>
+                    <p className="text-sm text-gray-600">Análisis guardados</p>
+                  </CardContent>
+                </Card>
+                <Card>
+                  <CardContent className="p-4 text-center">
+                    <BarChart3 className="w-8 h-8 text-green-600 mx-auto mb-2" />
+                    <div className="text-2xl font-semibold">{storageStats.storageSize.toFixed(1)}</div>
+                    <p className="text-sm text-gray-600">MB usados</p>
+                  </CardContent>
+                </Card>
+                <Card>
+                  <CardContent className="p-4 text-center">
+                    <AlertCircle className="w-8 h-8 text-orange-600 mx-auto mb-2" />
+                    <div className="text-sm font-semibold">
+                      {storageStats.oldestAnalysis ? 
+                        new Date(storageStats.oldestAnalysis).toLocaleDateString('es-ES') : 
+                        'N/A'
+                      }
+                    </div>
+                    <p className="text-sm text-gray-600">Análisis más antiguo</p>
+                  </CardContent>
+                </Card>
+                <Card>
+                  <CardContent className="p-4 text-center">
+                    <Plus className="w-8 h-8 text-purple-600 mx-auto mb-2" />
+                    <div className="text-sm font-semibold">
+                      {storageStats.newestAnalysis ? 
+                        new Date(storageStats.newestAnalysis).toLocaleDateString('es-ES') : 
+                        'N/A'
+                      }
+                    </div>
+                    <p className="text-sm text-gray-600">Análisis más reciente</p>
+                  </CardContent>
+                </Card>
+              </div>
+            )}
+
+            {/* Opciones de limpieza */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg">Opciones de Limpieza Automática</CardTitle>
+                <CardDescription>
+                  Elimina análisis antiguos para liberar espacio de almacenamiento
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <Button 
+                    variant="outline" 
+                    className="h-16 flex-col gap-2"
+                    onClick={() => handleCleanupStorage(7)}
+                  >
+                    <Trash2 className="w-5 h-5 text-blue-600" />
+                    <span>Eliminar análisis anteriores a 7 días</span>
+                  </Button>
+                  <Button 
+                    variant="outline" 
+                    className="h-16 flex-col gap-2"
+                    onClick={() => handleCleanupStorage(30)}
+                  >
+                    <Trash2 className="w-5 h-5 text-orange-600" />
+                    <span>Eliminar análisis anteriores a 30 días</span>
+                  </Button>
+                  <Button 
+                    variant="outline" 
+                    className="h-16 flex-col gap-2"
+                    onClick={() => handleCleanupStorage(90)}
+                  >
+                    <Trash2 className="w-5 h-5 text-red-600" />
+                    <span>Eliminar análisis anteriores a 90 días</span>
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Advertencias y recomendaciones */}
+            <Card className="border-yellow-200 bg-yellow-50">
+              <CardContent className="p-4">
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="w-5 h-5 text-yellow-600 mt-0.5" />
+                  <div>
+                    <h4 className="font-medium text-yellow-800">Recomendaciones:</h4>
+                    <ul className="text-sm text-yellow-700 mt-1 space-y-1">
+                      <li>• El navegador limita el almacenamiento local a ~5-10MB</li>
+                      <li>• Las imágenes ocupan más espacio - se comprimen automáticamente</li>
+                      <li>• Se recomienda mantener máximo 50 análisis guardados</li>
+                      <li>• Los análisis eliminados no se pueden recuperar</li>
+                    </ul>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowStorageManager(false)}>
+              Cerrar
+            </Button>
+            <Button 
+              onClick={() => {
+                setStorageStats(LocalStorageManager.getStorageStats());
+                loadData();
+              }}
+              className="bg-blue-600 hover:bg-blue-700"
+            >
+              Actualizar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

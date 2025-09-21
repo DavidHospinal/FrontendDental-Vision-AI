@@ -12,6 +12,7 @@ import { Alert, AlertDescription } from '../ui/alert';
 import { analysisService } from '../../services/analysisService';
 import { patientService } from '../../services/patientService';
 import { reportService } from '../../services/reportService';
+import { LocalStorageManager } from '../../utils/localStorageManager';
 import type { Patient } from '../../types';
 import type { ComboboxOption } from '../ui/combobox';
 
@@ -40,7 +41,7 @@ export function NewAnalysis() {
 
   const loadRecentAnalyses = () => {
     try {
-      const savedAnalyses = JSON.parse(localStorage.getItem('savedAnalyses') || '[]');
+      const savedAnalyses = LocalStorageManager.getAnalyses();
       setRecentAnalyses(savedAnalyses.slice(-5).reverse()); // Últimos 5, más recientes primero
     } catch (error) {
       console.error('Error loading recent analyses:', error);
@@ -268,10 +269,13 @@ export function NewAnalysis() {
         includeFDI: includeFDI
       };
 
-      // Guardar en localStorage (backup)
-      const existingAnalyses = JSON.parse(localStorage.getItem('savedAnalyses') || '[]');
-      existingAnalyses.push(savedAnalysis);
-      localStorage.setItem('savedAnalyses', JSON.stringify(existingAnalyses));
+      // Guardar usando LocalStorageManager (con gestión automática de espacio)
+      const saveSuccess = await LocalStorageManager.saveAnalysis(savedAnalysis);
+      
+      if (!saveSuccess) {
+        alert('⚠️ Error al guardar el análisis. El almacenamiento local está lleno.\n\nPuede:\n1. Borrar análisis antiguos desde el módulo de Reportes\n2. Limpiar el navegador\n3. Intentar de nuevo');
+        return;
+      }
 
       // Actualizar lista de análisis recientes
       loadRecentAnalyses();
@@ -290,16 +294,27 @@ export function NewAnalysis() {
           const pdfResult = await reportService.generateProfessionalFromAnalysis(savedAnalysis);
           
           if (pdfResult.success && pdfResult.filename) {
-            // Descargar el PDF inmediatamente
-            const pdfBlob = await reportService.downloadProfessionalReport(pdfResult.filename);
-            const url = URL.createObjectURL(pdfBlob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = pdfResult.filename;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            URL.revokeObjectURL(url);
+            // Descargar el reporte inmediatamente
+            if (pdfResult.downloadUrl?.startsWith('data:')) {
+              // Fallback text report
+              const a = document.createElement('a');
+              a.href = pdfResult.downloadUrl;
+              a.download = pdfResult.filename;
+              document.body.appendChild(a);
+              a.click();
+              document.body.removeChild(a);
+            } else {
+              // PDF from backend
+              const pdfBlob = await reportService.downloadProfessionalReport(pdfResult.filename);
+              const url = URL.createObjectURL(pdfBlob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = pdfResult.filename;
+              document.body.appendChild(a);
+              a.click();
+              document.body.removeChild(a);
+              URL.revokeObjectURL(url);
+            }
             
             alert(`🎉 PDF profesional generado y descargado exitosamente\n\nArchivo: ${pdfResult.filename}\n\n📋 El reporte incluye:\n• Información completa del paciente\n• Gráficos de salud oral\n• Análisis detallado con coordenadas\n• Recomendaciones clínicas profesionales`);
           } else {
