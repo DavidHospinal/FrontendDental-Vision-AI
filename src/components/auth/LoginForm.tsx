@@ -3,7 +3,8 @@ import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
-import { Activity, Sparkles, Heart, Shield, Zap } from 'lucide-react';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../ui/dialog';
+import { Activity, Sparkles, Heart, Shield, Zap, CheckCircle, Stethoscope } from 'lucide-react';
 import dentalLogo from 'figma:asset/9f1976fbdbe80c97c8cc08c6d3d8369c5f25c2c8.png';
 import hospinalLogo from 'figma:asset/69a1e97092dcf6bc71c800c227142a370b11ceb1.png';
 
@@ -16,6 +17,8 @@ export function LoginForm({ onLogin }: LoginFormProps) {
   const [mensaje, setMensaje] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [currentIcon, setCurrentIcon] = useState(0);
+  const [showWelcomeDialog, setShowWelcomeDialog] = useState(false);
+  const [doctorName, setDoctorName] = useState('');
 
   const icons = [Activity, Sparkles, Heart, Shield, Zap];
   const welcomeMessages = [
@@ -37,12 +40,19 @@ export function LoginForm({ onLogin }: LoginFormProps) {
     e.preventDefault();
     if (usuario.trim()) {
       setIsLoading(true);
-      setMensaje(`Bienvenido ${usuario}`);
+      setDoctorName(usuario.trim());
+      setMensaje(`Bienvenido Dr. ${usuario}`);
       
       // Simulate loading
-      await new Promise(resolve => setTimeout(resolve, 2000));
-      onLogin(usuario);
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      setIsLoading(false);
+      setShowWelcomeDialog(true);
     }
+  };
+
+  const handleWelcomeComplete = () => {
+    setShowWelcomeDialog(false);
+    onLogin(doctorName);
   };
 
   const CurrentIcon = icons[currentIcon];
@@ -155,17 +165,20 @@ export function LoginForm({ onLogin }: LoginFormProps) {
 
             <form onSubmit={handleSubmit} className="space-y-6">
               <div className="space-y-2">
-                <Label htmlFor="usuario" className="text-gray-700">Usuario</Label>
+                <Label htmlFor="usuario" className="text-gray-700">Nombre del Doctor</Label>
                 <Input
                   id="usuario"
                   type="text"
-                  placeholder="Ingrese su usuario"
+                  placeholder="Ingrese su primer nombre para ingresar al sistema"
                   value={usuario}
                   onChange={(e) => setUsuario(e.target.value)}
                   className="bg-gray-50/80 border-gray-200 focus:border-blue-500 focus:ring-blue-500/20 transition-all duration-200"
                   disabled={isLoading}
                   required
                 />
+                <p className="text-xs text-gray-500 mt-1">
+                  💡 Ingrese su primer nombre para acceder al sistema
+                </p>
               </div>
               
               {mensaje && !isLoading && (
@@ -240,6 +253,47 @@ export function LoginForm({ onLogin }: LoginFormProps) {
           <div className="absolute inset-0 border-2 border-blue-300 rounded-full animate-ping opacity-30"></div>
         </div>
       </div>
+
+      {/* Welcome Dialog */}
+      <Dialog open={showWelcomeDialog} onOpenChange={() => {}}>
+        <DialogContent className="sm:max-w-md bg-white border border-gray-200 shadow-xl">
+          <DialogHeader className="text-center">
+            <div className="flex justify-center mb-4">
+              <div className="p-3 bg-gradient-to-r from-green-500 to-emerald-500 rounded-full">
+                <CheckCircle className="h-8 w-8 text-white" />
+              </div>
+            </div>
+            <DialogTitle className="text-xl font-semibold text-gray-900">
+              Bienvenido al Sistema Dental Vision AI
+            </DialogTitle>
+            <DialogDescription asChild>
+              <div className="space-y-3 text-gray-700">
+                <div className="flex items-center justify-center gap-2 text-lg font-medium text-blue-600">
+                  <Stethoscope className="h-5 w-5" />
+                  <span>Dr. {doctorName}</span>
+                </div>
+                <div className="text-sm">
+                  Sistema iniciado correctamente. Todas las funcionalidades están disponibles.
+                </div>
+                <div className="bg-blue-50 p-3 rounded-md space-y-1 text-sm">
+                  <div><strong>🦷 Análisis Dental:</strong> Disponible</div>
+                  <div><strong>👥 Gestión de Pacientes:</strong> Activa</div>
+                  <div><strong>📊 Reportes:</strong> Funcionando</div>
+                  <div><strong>🤖 IA YOLOv12:</strong> Conectada</div>
+                </div>
+              </div>
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-center mt-6">
+            <Button
+              onClick={handleWelcomeComplete}
+              className="bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white px-8"
+            >
+              Continuar al Sistema
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

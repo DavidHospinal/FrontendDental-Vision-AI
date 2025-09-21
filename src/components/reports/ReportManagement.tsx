@@ -1,27 +1,187 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Badge } from '../ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
-import { Search, Download, Trash2, Share, Eye, FileText, Filter, BarChart3, Plus } from 'lucide-react';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
+import { Search, Download, Trash2, Share, Eye, FileText, Filter, BarChart3, Plus, AlertCircle, Loader2 } from 'lucide-react';
 import { mockReports, mockStats } from '../../lib/mock-data';
 import { Report } from '../../types';
+import { reportService } from '../../services/reportService';
+import { patientService } from '../../services/patientService';
 
 export function ReportManagement() {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterDate, setFilterDate] = useState('all');
   const [filterType, setFilterType] = useState('all');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  
+  // Estados para datos reales
+  const [realReports, setRealReports] = useState<any[]>([]);
+  const [realStats, setRealStats] = useState<any>(null);
+  const [patients, setPatients] = useState<any[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [useRealData, setUseRealData] = useState(true);
+  
+  // Estados para vista previa
+  const [previewReport, setPreviewReport] = useState<any>(null);
+  const [showPreview, setShowPreview] = useState(false);
+  const [previewLoading, setPreviewLoading] = useState(false);
 
-  const filteredReports = mockReports.filter(report => {
-    const matchesSearch = report.pacienteNombre.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         report.archivo.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesType = filterType === 'all' || report.tipo === filterType;
+  // Cargar datos del backend
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const loadData = async () => {
+    if (!useRealData) {
+      setIsLoading(false);
+      return;
+    }
+
+    try {
+      setIsLoading(true);
+      setError(null);
+      
+      // Cargar reportes, estadísticas y pacientes en paralelo
+      const [reportsResponse, statsResponse, patientsResponse] = await Promise.all([
+        reportService.getReports(1, 100),
+        reportService.getReportStatistics(),
+        patientService.getPatients()
+      ]);
+
+      if (reportsResponse.success) {
+        setRealReports(reportsResponse.data.reports || []);
+      }
+      
+      if (statsResponse.success) {
+        setRealStats(statsResponse.data);
+      }
+      
+      if (patientsResponse.success) {
+        setPatients(patientsResponse.data || []);
+      }
+
+    } catch (err) {
+      console.error('Error loading reports data:', err);
+      setError('Error al cargar los datos. Usando datos de demostración.');
+      setUseRealData(false); // Fallback to mock data
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // Función para descargar un reporte
+  const handleDownloadReport = async (reportId: string, filename: string) => {
+    try {
+      const blob = await reportService.downloadReport(reportId);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      console.error('Error downloading report:', error);
+      alert('Error al descargar el reporte');
+    }
+  };
+
+  // Función para eliminar un reporte
+  const handleDeleteReport = async (reportId: string) => {
+    if (!confirm('¿Está seguro de que desea eliminar este reporte?')) {
+      return;
+    }
+
+    try {
+      const response = await reportService.deleteReport(reportId);
+      if (response.success) {
+        // Recargar datos
+        loadData();
+        alert('Reporte eliminado exitosamente');
+      } else {
+        alert('Error al eliminar el reporte');
+      }
+    } catch (error) {
+      console.error('Error deleting report:', error);
+      alert('Error al eliminar el reporte');
+    }
+  };
+
+  // Función para mostrar vista previa
+  const handlePreviewReport = async (report: any) => {
+    if (!useRealData) {
+      alert('Vista previa solo disponible para reportes reales');
+      return;
+    }
+
+    try {
+      setPreviewLoading(true);
+      setPreviewReport(report);
+      setShowPreview(true);
+      
+      // Aquí podrías cargar detalles adicionales del reporte si es necesario
+      const reportDetails = await reportService.getReport(report.report_id);
+      if (reportDetails.success) {
+        setPreviewReport({ ...report, ...reportDetails.data });
+      }
+    } catch (error) {
+      console.error('Error loading report preview:', error);
+      alert('Error al cargar la vista previa');
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
+  // Usar datos reales o mock según disponibilidad
+  const reportsData = useRealData ? realReports : mockReports;
+  const statsData = useRealData ? realStats : mockStats;
+
+  const filteredReports = reportsData.filter(report => {
+    // Adaptar para estructura de datos reales vs mock
+    const patientName = useRealData 
+      ? (report.patient?.name || 'N/A')
+      : report.pacienteNombre;
+    const filename = useRealData 
+      ? (report.filename || report.file_path?.split('/').pop() || 'N/A')
+      : report.archivo;
+    const reportType = useRealData 
+      ? report.report_type || 'individual'
+      : report.tipo;
+
+    const matchesSearch = patientName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                         filename.toLowerCase().includes(searchTerm.toLowerCase());
+    
+    // Mapear tipos de reporte reales a tipos de filtro
+    let typeForFilter = reportType;
+    if (useRealData) {
+      switch (reportType) {
+        case 'individual':
+          typeForFilter = 'analisis';
+          break;
+        case 'comparative':
+          typeForFilter = 'diagnostico';
+          break;
+        case 'summary':
+          typeForFilter = 'tratamiento';
+          break;
+        default:
+          typeForFilter = 'analisis';
+      }
+    }
+    
+    const matchesType = filterType === 'all' || typeForFilter === filterType;
     
     let matchesDate = true;
     if (filterDate !== 'all') {
-      const reportDate = new Date(report.fecha);
+      const reportDateStr = useRealData 
+        ? (report.created_at || report.generated_at)
+        : report.fecha;
+      const reportDate = new Date(reportDateStr);
       const today = new Date();
       
       switch (filterDate) {
@@ -82,43 +242,85 @@ export function ReportManagement() {
         </Button>
       </div>
 
+      {/* Loading State */}
+      {isLoading && (
+        <Card>
+          <CardContent className="p-6 text-center">
+            <Loader2 className="w-8 h-8 text-blue-600 mx-auto mb-2 animate-spin" />
+            <p className="text-gray-600">Cargando reportes...</p>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Error State */}
+      {error && (
+        <Card className="border-orange-200 bg-orange-50">
+          <CardContent className="p-6">
+            <div className="flex items-center gap-2 text-orange-800">
+              <AlertCircle className="w-5 h-5" />
+              <p>{error}</p>
+            </div>
+            <Button 
+              onClick={() => setUseRealData(true)}
+              className="mt-2 bg-orange-600 hover:bg-orange-700"
+              size="sm"
+            >
+              Reintentar
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-        <Card>
-          <CardContent className="p-6 text-center">
-            <FileText className="w-8 h-8 text-blue-600 mx-auto mb-2" />
-            <div className="text-2xl font-semibold text-gray-900">{mockStats.reportesGenerados}</div>
-            <p className="text-gray-600">Total Reportes</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-6 text-center">
-            <BarChart3 className="w-8 h-8 text-green-600 mx-auto mb-2" />
-            <div className="text-2xl font-semibold text-gray-900">
-              {mockReports.filter(r => r.tipo === 'analisis').length}
-            </div>
-            <p className="text-gray-600">Análisis</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-6 text-center">
-            <FileText className="w-8 h-8 text-orange-600 mx-auto mb-2" />
-            <div className="text-2xl font-semibold text-gray-900">
-              {mockReports.filter(r => r.tipo === 'diagnostico').length}
-            </div>
-            <p className="text-gray-600">Diagnósticos</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-6 text-center">
-            <FileText className="w-8 h-8 text-purple-600 mx-auto mb-2" />
-            <div className="text-2xl font-semibold text-gray-900">
-              {mockReports.filter(r => r.tipo === 'tratamiento').length}
-            </div>
-            <p className="text-gray-600">Tratamientos</p>
-          </CardContent>
-        </Card>
-      </div>
+      {!isLoading && (
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+          <Card>
+            <CardContent className="p-6 text-center">
+              <FileText className="w-8 h-8 text-blue-600 mx-auto mb-2" />
+              <div className="text-2xl font-semibold text-gray-900">
+                {useRealData ? (statsData?.total_reports || 0) : mockStats.reportesGenerados}
+              </div>
+              <p className="text-gray-600">Total Reportes</p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-6 text-center">
+              <BarChart3 className="w-8 h-8 text-green-600 mx-auto mb-2" />
+              <div className="text-2xl font-semibold text-gray-900">
+                {useRealData 
+                  ? (statsData?.reports_by_type?.individual || 0)
+                  : mockReports.filter(r => r.tipo === 'analisis').length
+                }
+              </div>
+              <p className="text-gray-600">Análisis</p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-6 text-center">
+              <FileText className="w-8 h-8 text-orange-600 mx-auto mb-2" />
+              <div className="text-2xl font-semibold text-gray-900">
+                {useRealData 
+                  ? (statsData?.reports_by_type?.comparative || 0)
+                  : mockReports.filter(r => r.tipo === 'diagnostico').length
+                }
+              </div>
+              <p className="text-gray-600">Diagnósticos</p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-6 text-center">
+              <FileText className="w-8 h-8 text-purple-600 mx-auto mb-2" />
+              <div className="text-2xl font-semibold text-gray-900">
+                {useRealData 
+                  ? (statsData?.reports_by_type?.summary || 0)
+                  : mockReports.filter(r => r.tipo === 'tratamiento').length
+                }
+              </div>
+              <p className="text-gray-600">Tratamientos</p>
+            </CardContent>
+          </Card>
+        </div>
+      )}
 
       {/* Search and Filters */}
       <Card>
@@ -200,35 +402,97 @@ export function ReportManagement() {
           {viewMode === 'grid' ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {filteredReports.map((report) => (
-                <Card key={report.id} className="hover:shadow-md transition-shadow">
+                <Card key={useRealData ? report.report_id : report.id} className="hover:shadow-md transition-shadow">
                   <CardContent className="p-6">
                     <div className="flex items-start justify-between mb-4">
                       <div className="flex items-center gap-3">
-                        {getTypeIcon(report.tipo)}
+                        {getTypeIcon(useRealData 
+                          ? (['individual', 'comparative', 'summary'].includes(report.report_type) 
+                             ? (report.report_type === 'individual' ? 'analisis' 
+                                : report.report_type === 'comparative' ? 'diagnostico' 
+                                : 'tratamiento')
+                             : 'analisis')
+                          : report.tipo
+                        )}
                         <div>
-                          <h3 className="font-medium">{report.pacienteNombre}</h3>
-                          <p className="text-sm text-gray-500">{report.archivo}</p>
+                          <h3 className="font-medium">
+                            {useRealData 
+                              ? (report.patient?.name || 'N/A')
+                              : report.pacienteNombre
+                            }
+                          </h3>
+                          <p className="text-sm text-gray-500">
+                            {useRealData 
+                              ? (report.filename || report.file_path?.split('/').pop() || 'N/A')
+                              : report.archivo
+                            }
+                          </p>
                         </div>
                       </div>
-                      {getTypeBadge(report.tipo)}
+                      {getTypeBadge(useRealData 
+                        ? (['individual', 'comparative', 'summary'].includes(report.report_type) 
+                           ? (report.report_type === 'individual' ? 'analisis' 
+                              : report.report_type === 'comparative' ? 'diagnostico' 
+                              : 'tratamiento')
+                           : 'analisis')
+                        : report.tipo
+                      )}
                     </div>
                     
                     <div className="text-sm text-gray-600 mb-4">
-                      <p>Fecha: {new Date(report.fecha).toLocaleDateString('es-ES')}</p>
-                      <p>Paciente ID: {report.pacienteId}</p>
+                      <p>Fecha: {new Date(useRealData 
+                        ? (report.created_at || report.generated_at)
+                        : report.fecha).toLocaleDateString('es-ES')}</p>
+                      <p>
+                        {useRealData 
+                          ? `Report ID: ${report.report_id || 'N/A'}`
+                          : `Paciente ID: ${report.pacienteId}`
+                        }
+                      </p>
+                      {useRealData && report.file_exists === false && (
+                        <p className="text-red-600">⚠️ Archivo no encontrado</p>
+                      )}
                     </div>
 
                     <div className="flex gap-2">
-                      <Button variant="outline" size="sm" className="flex-1">
+                      <Button 
+                        variant="outline" 
+                        size="sm" 
+                        className="flex-1"
+                        onClick={() => handlePreviewReport(report)}
+                        disabled={!useRealData || report.file_exists === false}
+                      >
                         <Eye className="w-4 h-4 mr-1" />
                         Vista Previa
                       </Button>
-                      <Button variant="outline" size="sm">
+                      <Button 
+                        variant="outline" 
+                        size="sm"
+                        onClick={() => {
+                          if (useRealData) {
+                            handleDownloadReport(
+                              report.report_id, 
+                              report.filename || `reporte_${report.report_id}.pdf`
+                            );
+                          }
+                        }}
+                        disabled={useRealData && report.file_exists === false}
+                      >
                         <Download className="w-4 h-4" />
                       </Button>
                       <Button variant="outline" size="sm">
                         <Share className="w-4 h-4" />
                       </Button>
+                      {useRealData && (
+                        <Button 
+                          variant="outline" 
+                          size="sm" 
+                          className="text-red-600 hover:text-red-700"
+                          onClick={() => handleDeleteReport(report.report_id)}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                      )}
                     </div>
                   </CardContent>
                 </Card>
@@ -237,32 +501,85 @@ export function ReportManagement() {
           ) : (
             <div className="space-y-4">
               {filteredReports.map((report) => (
-                <div key={report.id} className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
+                <div key={useRealData ? report.report_id : report.id} className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
                   <div className="flex items-center gap-4">
-                    {getTypeIcon(report.tipo)}
+                    {getTypeIcon(useRealData 
+                      ? (['individual', 'comparative', 'summary'].includes(report.report_type) 
+                         ? (report.report_type === 'individual' ? 'analisis' 
+                            : report.report_type === 'comparative' ? 'diagnostico' 
+                            : 'tratamiento')
+                         : 'analisis')
+                      : report.tipo
+                    )}
                     <div>
-                      <h3 className="font-medium">{report.pacienteNombre}</h3>
-                      <p className="text-sm text-gray-500">{report.archivo}</p>
-                      <p className="text-sm text-gray-400">
-                        {new Date(report.fecha).toLocaleDateString('es-ES')}
+                      <h3 className="font-medium">
+                        {useRealData 
+                          ? (report.patient?.name || 'N/A')
+                          : report.pacienteNombre
+                        }
+                      </h3>
+                      <p className="text-sm text-gray-500">
+                        {useRealData 
+                          ? (report.filename || report.file_path?.split('/').pop() || 'N/A')
+                          : report.archivo
+                        }
                       </p>
+                      <p className="text-sm text-gray-400">
+                        {new Date(useRealData 
+                          ? (report.created_at || report.generated_at)
+                          : report.fecha).toLocaleDateString('es-ES')}
+                      </p>
+                      {useRealData && report.file_exists === false && (
+                        <p className="text-sm text-red-600">⚠️ Archivo no encontrado</p>
+                      )}
                     </div>
-                    {getTypeBadge(report.tipo)}
+                    {getTypeBadge(useRealData 
+                      ? (['individual', 'comparative', 'summary'].includes(report.report_type) 
+                         ? (report.report_type === 'individual' ? 'analisis' 
+                            : report.report_type === 'comparative' ? 'diagnostico' 
+                            : 'tratamiento')
+                         : 'analisis')
+                      : report.tipo
+                    )}
                   </div>
                   
                   <div className="flex items-center gap-2">
-                    <Button variant="outline" size="sm">
+                    <Button 
+                      variant="outline" 
+                      size="sm"
+                      onClick={() => handlePreviewReport(report)}
+                      disabled={!useRealData || report.file_exists === false}
+                    >
                       <Eye className="w-4 h-4" />
                     </Button>
-                    <Button variant="outline" size="sm">
+                    <Button 
+                      variant="outline" 
+                      size="sm"
+                      onClick={() => {
+                        if (useRealData) {
+                          handleDownloadReport(
+                            report.report_id, 
+                            report.filename || `reporte_${report.report_id}.pdf`
+                          );
+                        }
+                      }}
+                      disabled={useRealData && report.file_exists === false}
+                    >
                       <Download className="w-4 h-4" />
                     </Button>
                     <Button variant="outline" size="sm">
                       <Share className="w-4 h-4" />
                     </Button>
-                    <Button variant="outline" size="sm" className="text-red-600 hover:text-red-700">
-                      <Trash2 className="w-4 h-4" />
-                    </Button>
+                    {useRealData && (
+                      <Button 
+                        variant="outline" 
+                        size="sm" 
+                        className="text-red-600 hover:text-red-700"
+                        onClick={() => handleDeleteReport(report.report_id)}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
+                    )}
                   </div>
                 </div>
               ))}
@@ -283,38 +600,152 @@ export function ReportManagement() {
         </CardContent>
       </Card>
 
-      {/* Preview Modal Placeholder */}
-      <Card className="border-blue-200 bg-blue-50">
-        <CardHeader>
-          <CardTitle className="text-blue-800">Vista Previa de PDF</CardTitle>
-          <CardDescription className="text-blue-700">
-            Funcionalidad de vista previa disponible próximamente
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="bg-white p-8 rounded-lg border-2 border-dashed border-blue-300 text-center">
-            <FileText className="w-16 h-16 text-blue-400 mx-auto mb-4" />
-            <p className="text-blue-800 font-medium">Vista Previa del Reporte</p>
-            <p className="text-blue-600 text-sm mt-2">
-              Aquí se mostraría la vista previa del PDF seleccionado
-            </p>
-            <div className="flex gap-2 justify-center mt-4">
-              <Button className="bg-blue-600 hover:bg-blue-700">
-                <Download className="w-4 h-4 mr-2" />
-                Descargar PDF
-              </Button>
-              <Button variant="outline">
-                <Share className="w-4 h-4 mr-2" />
-                Compartir
-              </Button>
-              <Button variant="outline" className="text-red-600 hover:text-red-700">
-                <Trash2 className="w-4 h-4 mr-2" />
-                Eliminar
-              </Button>
-            </div>
+      {/* Preview Modal */}
+      <Dialog open={showPreview} onOpenChange={setShowPreview}>
+        <DialogContent className="max-w-4xl max-h-[90vh]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <FileText className="w-5 h-5 text-blue-600" />
+              Vista Previa del Reporte
+            </DialogTitle>
+            <DialogDescription>
+              {previewReport && `Reporte de ${previewReport.patient?.name || 'N/A'} - ${new Date(previewReport.created_at || Date.now()).toLocaleDateString('es-ES')}`}
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="flex-1 overflow-auto">
+            {previewLoading ? (
+              <div className="flex items-center justify-center h-64">
+                <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
+                <span className="ml-2">Cargando vista previa...</span>
+              </div>
+            ) : previewReport ? (
+              <div className="space-y-6">
+                {/* Información del reporte */}
+                <Card>
+                  <CardContent className="p-4">
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                      <div>
+                        <p className="font-medium text-gray-600">Paciente</p>
+                        <p>{previewReport.patient?.name || 'N/A'}</p>
+                      </div>
+                      <div>
+                        <p className="font-medium text-gray-600">Fecha</p>
+                        <p>{new Date(previewReport.created_at || Date.now()).toLocaleDateString('es-ES')}</p>
+                      </div>
+                      <div>
+                        <p className="font-medium text-gray-600">Tipo</p>
+                        <p>{previewReport.report_type || 'N/A'}</p>
+                      </div>
+                      <div>
+                        <p className="font-medium text-gray-600">Estado</p>
+                        <p className={previewReport.file_exists !== false ? 'text-green-600' : 'text-red-600'}>
+                          {previewReport.file_exists !== false ? '✓ Disponible' : '⚠️ No disponible'}
+                        </p>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                {/* Metadatos del reporte */}
+                {previewReport.metadata && (
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="text-lg">Detalles del Reporte</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="grid grid-cols-2 gap-4 text-sm">
+                        <div>
+                          <p className="font-medium text-gray-600">Tamaño del archivo</p>
+                          <p>{previewReport.file_size_mb ? `${previewReport.file_size_mb} MB` : 'N/A'}</p>
+                        </div>
+                        <div>
+                          <p className="font-medium text-gray-600">Descargas</p>
+                          <p>{previewReport.download_count || 0}</p>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                )}
+
+                {/* Placeholder para el contenido del PDF */}
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-lg">Contenido del Reporte</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="bg-gray-100 border-2 border-dashed border-gray-300 rounded-lg p-8 text-center">
+                      <FileText className="w-16 h-16 text-gray-400 mx-auto mb-4" />
+                      <p className="text-gray-600 mb-2">Vista previa del PDF</p>
+                      <p className="text-sm text-gray-500 mb-4">
+                        La vista previa completa del PDF estará disponible próximamente
+                      </p>
+                      <Button 
+                        onClick={() => {
+                          if (previewReport.report_id) {
+                            handleDownloadReport(
+                              previewReport.report_id, 
+                              previewReport.filename || `reporte_${previewReport.report_id}.pdf`
+                            );
+                          }
+                        }}
+                        className="bg-blue-600 hover:bg-blue-700"
+                        disabled={previewReport.file_exists === false}
+                      >
+                        <Download className="w-4 h-4 mr-2" />
+                        Descargar PDF Completo
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+            ) : (
+              <div className="text-center py-8">
+                <AlertCircle className="w-12 h-12 text-gray-400 mx-auto mb-4" />
+                <p className="text-gray-600">No se pudo cargar la información del reporte</p>
+              </div>
+            )}
           </div>
-        </CardContent>
-      </Card>
+
+          <DialogFooter className="flex gap-2">
+            <Button variant="outline" onClick={() => setShowPreview(false)}>
+              Cerrar
+            </Button>
+            {previewReport && (
+              <>
+                <Button 
+                  variant="outline"
+                  onClick={() => {
+                    if (previewReport.report_id) {
+                      handleDownloadReport(
+                        previewReport.report_id, 
+                        previewReport.filename || `reporte_${previewReport.report_id}.pdf`
+                      );
+                    }
+                  }}
+                  disabled={previewReport.file_exists === false}
+                >
+                  <Download className="w-4 h-4 mr-2" />
+                  Descargar
+                </Button>
+                <Button 
+                  variant="outline"
+                  className="text-red-600 hover:text-red-700"
+                  onClick={() => {
+                    if (previewReport.report_id) {
+                      handleDeleteReport(previewReport.report_id);
+                      setShowPreview(false);
+                    }
+                  }}
+                >
+                  <Trash2 className="w-4 h-4 mr-2" />
+                  Eliminar
+                </Button>
+              </>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Quick Actions */}
       <Card>

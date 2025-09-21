@@ -56,7 +56,7 @@ export const mockAppointments: Appointment[] = [
     fecha: '2024-09-12',
     hora: '09:00',
     tipo: 'Limpieza dental',
-    estado: 'programada',
+    estado: 'por realizar',
     descripcion: 'Limpieza dental rutinaria'
   },
   {
@@ -66,7 +66,7 @@ export const mockAppointments: Appointment[] = [
     fecha: '2024-09-12',
     hora: '10:30',
     tipo: 'Revisión general',
-    estado: 'programada'
+    estado: 'por realizar'
   },
   {
     id: '3',
@@ -84,7 +84,7 @@ export const mockAppointments: Appointment[] = [
     fecha: '2024-09-12',
     hora: '16:00',
     tipo: 'Confirmación',
-    estado: 'programada'
+    estado: 'por realizar'
   },
   {
     id: '5',
@@ -94,6 +94,16 @@ export const mockAppointments: Appointment[] = [
     hora: '17:30',
     tipo: 'Emergencia',
     estado: 'cancelada'
+  },
+  {
+    id: '6',
+    pacienteId: '1',
+    pacienteNombre: 'María González',
+    fecha: '2025-09-15',
+    hora: '14:30',
+    tipo: 'Análisis con IA',
+    estado: 'programada',
+    descripcion: 'Análisis dental con inteligencia artificial'
   }
 ];
 

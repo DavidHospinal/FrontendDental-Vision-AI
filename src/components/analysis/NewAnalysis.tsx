@@ -11,6 +11,7 @@ import { Badge } from '../ui/badge';
 import { Alert, AlertDescription } from '../ui/alert';
 import { analysisService } from '../../services/analysisService';
 import { patientService } from '../../services/patientService';
+import { reportService } from '../../services/reportService';
 import type { Patient } from '../../types';
 import type { ComboboxOption } from '../ui/combobox';
 
@@ -29,24 +30,62 @@ export function NewAnalysis() {
   const [processedImageUrl, setProcessedImageUrl] = useState<string | null>(null);
   const [imageZoom, setImageZoom] = useState(false);
   const [showPDFPreview, setShowPDFPreview] = useState(false);
+  const [recentAnalyses, setRecentAnalyses] = useState<any[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     loadPatients();
+    loadRecentAnalyses();
   }, []);
 
+  const loadRecentAnalyses = () => {
+    try {
+      const savedAnalyses = JSON.parse(localStorage.getItem('savedAnalyses') || '[]');
+      setRecentAnalyses(savedAnalyses.slice(-5).reverse()); // Últimos 5, más recientes primero
+    } catch (error) {
+      console.error('Error loading recent analyses:', error);
+      setRecentAnalyses([]);
+    }
+  };
+
   const loadPatients = async () => {
-    // Load mock patients immediately for demo
-    setPatients(mockPatients);
+    // Filtrar solo pacientes con citas confirmadas (estado "por realizar")
+    const { mockAppointments } = await import('../../lib/mock-data');
+    const confirmedAppointments = mockAppointments.filter(apt => apt.estado === 'por realizar');
+    const confirmedPatientIds = confirmedAppointments.map(apt => apt.pacienteId);
+    
+    // Cargar pacientes filtrados
+    const filteredPatients = mockPatients.filter(patient => 
+      confirmedPatientIds.includes(patient.id)
+    );
+    
+    setPatients(filteredPatients);
     
     try {
       const response = await patientService.getPatients(1, 100);
-      if (response.success && response.data && response.data.length > 0) {
-        setPatients(response.data);
+      if (response.success && response.data?.patients) {
+        const mappedPatients = response.data.patients.map((patient: any) => ({
+          id: patient.id,
+          nombre: patient.name || patient.nombre || 'Sin nombre',
+          edad: patient.age || patient.edad || 0,
+          telefono: patient.phone || patient.telefono || 'Sin teléfono',
+          genero: patient.gender || patient.genero || 'M',
+          estado: 'activo',
+          ultimaCita: patient.created_at || new Date().toISOString()
+        }));
+        
+        // Filtrar solo pacientes con citas confirmadas del backend también
+        const filteredBackendPatients = mappedPatients.filter(patient => 
+          confirmedPatientIds.includes(patient.id)
+        );
+        
+        if (filteredBackendPatients.length > 0) {
+          setPatients(filteredBackendPatients);
+        }
       }
     } catch (err) {
-      console.error('Error loading patients from API, using mock data:', err);
-      // Mock patients already loaded above
+      console.error('Error loading patients from API, using filtered mock data:', err);
+      // filteredPatients ya están cargados arriba
     }
   };
 
@@ -206,8 +245,71 @@ export function NewAnalysis() {
       alert('Seleccione un paciente y complete el análisis antes de guardar');
       return;
     }
-    // TODO: Implement backend save functionality
-    alert('Función de guardado en desarrollo. Necesita implementación en el backend.');
+
+    try {
+      const selectedPatientInfo = patients.find(p => p.id === selectedPatient);
+      if (!selectedPatientInfo) {
+        alert('Error: Paciente no encontrado');
+        return;
+      }
+
+      // Crear objeto de análisis guardado
+      const savedAnalysis = {
+        id: Date.now().toString(),
+        patientId: selectedPatient,
+        patientName: selectedPatientInfo.nombre,
+        patientAge: selectedPatientInfo.edad,
+        patientPhone: selectedPatientInfo.telefono,
+        analysisDate: new Date().toISOString(),
+        results: analysisResult,
+        imageUrl: uploadedImage,
+        confidence: confidence[0],
+        analysisType: analysisType,
+        includeFDI: includeFDI
+      };
+
+      // Guardar en localStorage
+      const existingAnalyses = JSON.parse(localStorage.getItem('savedAnalyses') || '[]');
+      existingAnalyses.push(savedAnalysis);
+      localStorage.setItem('savedAnalyses', JSON.stringify(existingAnalyses));
+
+      // Actualizar lista de análisis recientes
+      loadRecentAnalyses();
+
+      // Preguntar si quiere generar PDF profesional
+      const generatePDF = confirm(`✅ Análisis guardado exitosamente\n\nPaciente: ${selectedPatientInfo.nombre}\nFecha: ${new Date().toLocaleDateString('es-ES')}\nResultados: ${analysisResult.dientesDetectados - analysisResult.cariesDetectadas} dientes sanos, ${analysisResult.cariesDetectadas} caries detectadas\n\n📋 ¿Desea generar un reporte PDF profesional ahora?`);
+
+      if (generatePDF) {
+        try {
+          // Generar PDF profesional usando el servicio
+          const pdfResult = await reportService.generateProfessionalFromAnalysis(savedAnalysis);
+          
+          if (pdfResult.success && pdfResult.filename) {
+            // Descargar el PDF inmediatamente
+            const pdfBlob = await reportService.downloadProfessionalReport(pdfResult.filename);
+            const url = URL.createObjectURL(pdfBlob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = pdfResult.filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            
+            alert(`🎉 PDF profesional generado y descargado exitosamente\n\nArchivo: ${pdfResult.filename}\n\n📋 El reporte incluye:\n• Información completa del paciente\n• Gráficos de salud oral\n• Análisis detallado con coordenadas\n• Recomendaciones clínicas profesionales`);
+          } else {
+            alert(`⚠️ Error generando PDF profesional: ${pdfResult.error}\n\nEl análisis se guardó correctamente. Puede generar el reporte más tarde desde el módulo de Reportes.`);
+          }
+        } catch (pdfError) {
+          console.error('Error generating professional PDF:', pdfError);
+          alert('⚠️ Error generando PDF profesional. El análisis se guardó correctamente. Puede generar el reporte más tarde desde el módulo de Reportes.');
+        }
+      }
+      
+    } catch (error) {
+      console.error('Error saving analysis:', error);
+      alert('❌ Error al guardar el análisis. Intente nuevamente.');
+    }
   };
 
   const generateReportContent = () => {
@@ -301,7 +403,6 @@ Los resultados no sustituyen el criterio clínico profesional.
   };
 
   const selectedPatientData = Array.isArray(patients) ? patients.find(p => p.id === selectedPatient) : null;
-  const recentAnalyses = mockAnalyses.slice(0, 3);
 
   // Convert patients to ComboBox options - only show names in dropdown
   const patientOptions: ComboboxOption[] = Array.isArray(patients) 
@@ -810,25 +911,71 @@ Los resultados no sustituyen el criterio clínico profesional.
               <CardTitle>Análisis Recientes</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              {recentAnalyses.map((analysis) => (
-                <div key={analysis.id} className="p-3 bg-gray-50 rounded-lg">
-                  <div className="flex items-center gap-2 mb-2">
-                    <div className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center">
-                      <User className="w-4 h-4 text-blue-600" />
-                    </div>
-                    <div>
-                      <p className="text-sm font-medium">{analysis.pacienteNombre}</p>
-                      <p className="text-xs text-gray-500">{analysis.fecha}</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <Badge variant={analysis.cariesDectectadas > 0 ? "destructive" : "secondary"}>
-                      {analysis.cariesDectectadas} caries detectadas
-                    </Badge>
-                    <span className="text-xs text-gray-500">{analysis.confianza}% salud</span>
-                  </div>
+              {recentAnalyses.length === 0 ? (
+                <div className="text-center py-6 text-gray-500">
+                  <Activity className="w-8 h-8 mx-auto mb-2 text-gray-300" />
+                  <p className="text-sm">No hay análisis recientes</p>
+                  <p className="text-xs">Los análisis guardados aparecerán aquí</p>
                 </div>
-              ))}
+              ) : (
+                recentAnalyses.map((analysis) => (
+                  <div key={analysis.id} className="p-3 bg-gray-50 rounded-lg border hover:bg-gray-100 transition-colors">
+                    <div className="flex items-center gap-2 mb-2">
+                      <div className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center">
+                        <User className="w-4 h-4 text-blue-600" />
+                      </div>
+                      <div className="flex-1">
+                        <p className="text-sm font-medium">{analysis.patientName}</p>
+                        <p className="text-xs text-gray-500">
+                          {new Date(analysis.analysisDate).toLocaleDateString('es-ES')} - {new Date(analysis.analysisDate).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between mb-2">
+                      <Badge variant={analysis.results?.cariesDetectadas > 0 ? "destructive" : "secondary"}>
+                        {analysis.results?.cariesDetectadas || 0} caries detectadas
+                      </Badge>
+                      <span className="text-xs text-gray-500">
+                        {(analysis.results?.dientesDetectados || 0) - (analysis.results?.cariesDetectadas || 0)} sanos
+                      </span>
+                    </div>
+                    <div className="flex gap-2">
+                      <Button 
+                        size="sm" 
+                        variant="outline" 
+                        className="text-xs flex-1"
+                        onClick={async () => {
+                          try {
+                            const pdfResult = await reportService.generateProfessionalFromAnalysis(analysis);
+                            
+                            if (pdfResult.success && pdfResult.filename) {
+                              const pdfBlob = await reportService.downloadProfessionalReport(pdfResult.filename);
+                              const url = URL.createObjectURL(pdfBlob);
+                              const a = document.createElement('a');
+                              a.href = url;
+                              a.download = pdfResult.filename;
+                              document.body.appendChild(a);
+                              a.click();
+                              document.body.removeChild(a);
+                              URL.revokeObjectURL(url);
+                              
+                              alert(`🎉 PDF profesional descargado: ${pdfResult.filename}`);
+                            } else {
+                              alert(`⚠️ Error: ${pdfResult.error}`);
+                            }
+                          } catch (error) {
+                            console.error('Error generating PDF:', error);
+                            alert('❌ Error generando PDF profesional');
+                          }
+                        }}
+                      >
+                        <Download className="w-3 h-3 mr-1" />
+                        PDF
+                      </Button>
+                    </div>
+                  </div>
+                ))
+              )}
             </CardContent>
           </Card>
         </div>

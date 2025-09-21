@@ -4,7 +4,8 @@ import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
-import { ArrowLeft, User, Phone, Calendar, MapPin, Save, AlertCircle } from 'lucide-react';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../ui/dialog';
+import { ArrowLeft, User, Phone, Calendar, MapPin, Save, AlertCircle, CheckCircle } from 'lucide-react';
 import { Alert, AlertDescription } from '../ui/alert';
 import { patientService } from '../../services/patientService';
 
@@ -15,31 +16,44 @@ interface NewPatientProps {
 
 export function NewPatient({ onBack, onPatientCreated }: NewPatientProps) {
   const [formData, setFormData] = useState({
-    nombre: '',
-    edad: '',
-    genero: '',
-    telefono: '',
+    name: '',
+    age: '',
+    gender: '',
+    phone: '',
     email: '',
-    direccion: '',
-    estado: 'activo',
-    fechaNacimiento: '',
-    ocupacion: '',
-    contactoEmergencia: '',
-    telefonoEmergencia: '',
-    alergias: '',
-    medicamentos: '',
-    observaciones: ''
+    address: '',
+    birthDate: '',
+    occupation: '',
+    emergency_contact: '',
+    allergies: '',
+    medical_conditions: '',
+    notes: ''
   });
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+  const [showSuccessDialog, setShowSuccessDialog] = useState(false);
+  const [createdPatient, setCreatedPatient] = useState<any>(null);
 
   const handleInputChange = (field: string, value: string) => {
     setFormData(prev => ({
       ...prev,
       [field]: value
     }));
+    
+    // Calcular edad automáticamente si se ingresa fecha de nacimiento
+    if (field === 'birthDate' && value) {
+      const birthDate = new Date(value);
+      const today = new Date();
+      let age = today.getFullYear() - birthDate.getFullYear();
+      const monthDiff = today.getMonth() - birthDate.getMonth();
+      if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) {
+        age--;
+      }
+      setFormData(prev => ({ ...prev, age: age.toString() }));
+    }
+    
     // Clear error when user starts typing
     if (error) setError(null);
     if (success) setSuccess(false);
@@ -49,8 +63,8 @@ export function NewPatient({ onBack, onPatientCreated }: NewPatientProps) {
     e.preventDefault();
     
     // Basic validation
-    if (!formData.nombre || !formData.telefono || !formData.edad) {
-      setError('Por favor complete los campos obligatorios: Nombre, Teléfono y Edad');
+    if (!formData.name || !formData.age || !formData.gender) {
+      setError('Por favor complete los campos obligatorios: Nombre, Edad y Género');
       return;
     }
 
@@ -58,35 +72,34 @@ export function NewPatient({ onBack, onPatientCreated }: NewPatientProps) {
     setError(null);
 
     try {
-      // Prepare data for API
+      // Prepare data for API - mapear a formato del backend
       const patientData = {
-        ...formData,
-        edad: parseInt(formData.edad),
-        ultimaCita: new Date().toISOString()
+        name: formData.name.trim(),
+        age: parseInt(formData.age),
+        gender: formData.gender,
+        email: formData.email.trim() || undefined,
+        phone: formData.phone.trim() || undefined,
+        address: formData.address.trim() || undefined,
+        emergency_contact: formData.emergency_contact.trim() || undefined,
+        allergies: formData.allergies.trim() || undefined,
+        medical_conditions: formData.medical_conditions ? [formData.medical_conditions] : []
       };
 
       const response = await patientService.createPatient(patientData);
       
       if (response.success) {
+        setCreatedPatient(response.data);
+        setShowSuccessDialog(true);
         setSuccess(true);
         if (onPatientCreated) {
           onPatientCreated(response.data);
         }
-        // Reset form after success
-        setTimeout(() => {
-          if (onBack) onBack();
-        }, 2000);
       } else {
         setError('Error al crear el paciente. Intente nuevamente.');
       }
     } catch (err) {
       console.error('Error creating patient:', err);
-      setError('Error de conexión. Paciente guardado localmente como demo.');
-      // Simulate success for demo
-      setSuccess(true);
-      setTimeout(() => {
-        if (onBack) onBack();
-      }, 2000);
+      setError('Error de conexión. Verifique los datos e intente nuevamente.');
     } finally {
       setIsSubmitting(false);
     }
@@ -141,37 +154,40 @@ export function NewPatient({ onBack, onPatientCreated }: NewPatientProps) {
           </CardHeader>
           <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <Label htmlFor="nombre">Nombre Completo *</Label>
+              <Label htmlFor="name">Nombre Completo *</Label>
               <Input
-                id="nombre"
-                value={formData.nombre}
-                onChange={(e) => handleInputChange('nombre', e.target.value)}
+                id="name"
+                value={formData.name}
+                onChange={(e) => handleInputChange('name', e.target.value)}
                 placeholder="Nombre completo del paciente"
                 required
               />
             </div>
             
             <div>
-              <Label htmlFor="edad">Edad *</Label>
+              <Label htmlFor="age">Edad * (calculada automáticamente)</Label>
               <Input
-                id="edad"
+                id="age"
                 type="number"
                 min="1"
                 max="120"
-                value={formData.edad}
-                onChange={(e) => handleInputChange('edad', e.target.value)}
-                placeholder="Edad en años"
+                value={formData.age}
+                onChange={(e) => handleInputChange('age', e.target.value)}
+                placeholder="Se calcula desde fecha de nacimiento"
                 required
+                disabled={true}
+                className="bg-gray-100 cursor-not-allowed text-gray-600"
+                readOnly
               />
             </div>
 
             <div>
-              <Label htmlFor="genero">Género</Label>
-              <Select value={formData.genero} onValueChange={(value) => handleInputChange('genero', value)}>
-                <SelectTrigger>
+              <Label htmlFor="gender">Género *</Label>
+              <Select value={formData.gender} onValueChange={(value) => handleInputChange('gender', value)}>
+                <SelectTrigger className="z-50">
                   <SelectValue placeholder="Seleccionar género" />
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent className="z-50 bg-white border shadow-lg">
                   <SelectItem value="M">Masculino</SelectItem>
                   <SelectItem value="F">Femenino</SelectItem>
                   <SelectItem value="O">Otro</SelectItem>
@@ -180,21 +196,22 @@ export function NewPatient({ onBack, onPatientCreated }: NewPatientProps) {
             </div>
 
             <div>
-              <Label htmlFor="fechaNacimiento">Fecha de Nacimiento</Label>
+              <Label htmlFor="birthDate">Fecha de Nacimiento</Label>
               <Input
-                id="fechaNacimiento"
+                id="birthDate"
                 type="date"
-                value={formData.fechaNacimiento}
-                onChange={(e) => handleInputChange('fechaNacimiento', e.target.value)}
+                value={formData.birthDate}
+                onChange={(e) => handleInputChange('birthDate', e.target.value)}
+                max={new Date().toISOString().split('T')[0]}
               />
             </div>
 
             <div>
-              <Label htmlFor="ocupacion">Ocupación</Label>
+              <Label htmlFor="occupation">Ocupación</Label>
               <Input
-                id="ocupacion"
-                value={formData.ocupacion}
-                onChange={(e) => handleInputChange('ocupacion', e.target.value)}
+                id="occupation"
+                value={formData.occupation}
+                onChange={(e) => handleInputChange('occupation', e.target.value)}
                 placeholder="Profesión u ocupación"
               />
             </div>
@@ -211,13 +228,12 @@ export function NewPatient({ onBack, onPatientCreated }: NewPatientProps) {
           </CardHeader>
           <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <Label htmlFor="telefono">Teléfono *</Label>
+              <Label htmlFor="phone">Teléfono</Label>
               <Input
-                id="telefono"
-                value={formData.telefono}
-                onChange={(e) => handleInputChange('telefono', e.target.value)}
+                id="phone"
+                value={formData.phone}
+                onChange={(e) => handleInputChange('phone', e.target.value)}
                 placeholder="+56 9 1234 5678"
-                required
               />
             </div>
 
@@ -233,11 +249,11 @@ export function NewPatient({ onBack, onPatientCreated }: NewPatientProps) {
             </div>
 
             <div className="md:col-span-2">
-              <Label htmlFor="direccion">Dirección</Label>
+              <Label htmlFor="address">Dirección</Label>
               <Input
-                id="direccion"
-                value={formData.direccion}
-                onChange={(e) => handleInputChange('direccion', e.target.value)}
+                id="address"
+                value={formData.address}
+                onChange={(e) => handleInputChange('address', e.target.value)}
                 placeholder="Dirección completa"
               />
             </div>
@@ -253,23 +269,13 @@ export function NewPatient({ onBack, onPatientCreated }: NewPatientProps) {
             </CardTitle>
           </CardHeader>
           <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <Label htmlFor="contactoEmergencia">Nombre del Contacto</Label>
+            <div className="md:col-span-2">
+              <Label htmlFor="emergency_contact">Contacto de Emergencia</Label>
               <Input
-                id="contactoEmergencia"
-                value={formData.contactoEmergencia}
-                onChange={(e) => handleInputChange('contactoEmergencia', e.target.value)}
-                placeholder="Nombre completo del contacto de emergencia"
-              />
-            </div>
-
-            <div>
-              <Label htmlFor="telefonoEmergencia">Teléfono de Emergencia</Label>
-              <Input
-                id="telefonoEmergencia"
-                value={formData.telefonoEmergencia}
-                onChange={(e) => handleInputChange('telefonoEmergencia', e.target.value)}
-                placeholder="+56 9 1234 5678"
+                id="emergency_contact"
+                value={formData.emergency_contact}
+                onChange={(e) => handleInputChange('emergency_contact', e.target.value)}
+                placeholder="Nombre y teléfono del contacto de emergencia"
               />
             </div>
           </CardContent>
@@ -285,31 +291,31 @@ export function NewPatient({ onBack, onPatientCreated }: NewPatientProps) {
           </CardHeader>
           <CardContent className="space-y-4">
             <div>
-              <Label htmlFor="alergias">Alergias</Label>
+              <Label htmlFor="allergies">Alergias</Label>
               <Input
-                id="alergias"
-                value={formData.alergias}
-                onChange={(e) => handleInputChange('alergias', e.target.value)}
+                id="allergies"
+                value={formData.allergies}
+                onChange={(e) => handleInputChange('allergies', e.target.value)}
                 placeholder="Alergias conocidas (medicamentos, materiales, etc.)"
               />
             </div>
 
             <div>
-              <Label htmlFor="medicamentos">Medicamentos Actuales</Label>
+              <Label htmlFor="medical_conditions">Condiciones Médicas</Label>
               <Input
-                id="medicamentos"
-                value={formData.medicamentos}
-                onChange={(e) => handleInputChange('medicamentos', e.target.value)}
-                placeholder="Medicamentos que toma actualmente"
+                id="medical_conditions"
+                value={formData.medical_conditions}
+                onChange={(e) => handleInputChange('medical_conditions', e.target.value)}
+                placeholder="Medicamentos actuales, condiciones médicas relevantes"
               />
             </div>
 
             <div>
-              <Label htmlFor="observaciones">Observaciones</Label>
+              <Label htmlFor="notes">Observaciones</Label>
               <textarea
-                id="observaciones"
-                value={formData.observaciones}
-                onChange={(e) => handleInputChange('observaciones', e.target.value)}
+                id="notes"
+                value={formData.notes}
+                onChange={(e) => handleInputChange('notes', e.target.value)}
                 placeholder="Observaciones adicionales, historial médico relevante, etc."
                 className="w-full min-h-20 px-3 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                 rows={3}
@@ -347,6 +353,59 @@ export function NewPatient({ onBack, onPatientCreated }: NewPatientProps) {
           </Button>
         </div>
       </form>
+
+      {/* Success Dialog */}
+      <Dialog open={showSuccessDialog} onOpenChange={setShowSuccessDialog}>
+        <DialogContent className="sm:max-w-md bg-white border border-gray-200 shadow-xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-green-600 font-semibold">
+              <CheckCircle className="h-6 w-6" />
+              ¡Paciente creado exitosamente!
+            </DialogTitle>
+            <DialogDescription asChild>
+              <div className="space-y-3 text-gray-700">
+                <div className="text-sm">Los datos del paciente han sido guardados correctamente en el sistema.</div>
+                {createdPatient && (
+                  <div className="bg-gray-50 p-3 rounded-md space-y-1 text-sm">
+                    <div><strong>Nombre:</strong> {createdPatient.name}</div>
+                    <div><strong>ID del Paciente:</strong> {createdPatient.patient_id || createdPatient.id}</div>
+                    <div><strong>Edad:</strong> {createdPatient.age} años</div>
+                    <div><strong>Género:</strong> {
+                      createdPatient.gender === 'M' ? 'Masculino' : 
+                      createdPatient.gender === 'F' ? 'Femenino' : 'Otro'
+                    }</div>
+                  </div>
+                )}
+              </div>
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end gap-3 mt-4">
+            <Button
+              variant="outline"
+              onClick={() => {
+                setShowSuccessDialog(false);
+                // Reset form
+                setFormData({
+                  name: '', age: '', gender: '', phone: '', email: '', address: '',
+                  birthDate: '', occupation: '', emergency_contact: '',
+                  allergies: '', medical_conditions: '', notes: ''
+                });
+                setCreatedPatient(null);
+              }}
+            >
+              Crear Otro Paciente
+            </Button>
+            <Button
+              onClick={() => {
+                setShowSuccessDialog(false);
+                if (onBack) onBack();
+              }}
+            >
+              Volver a Lista
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

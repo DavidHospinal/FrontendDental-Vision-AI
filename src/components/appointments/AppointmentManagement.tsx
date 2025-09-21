@@ -1,15 +1,58 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
-import { Calendar, Clock, Plus, Filter, ChevronLeft, ChevronRight, User, Phone } from 'lucide-react';
-import { mockAppointments } from '../../lib/mock-data';
-import { Appointment } from '../../types';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '../ui/dialog';
+import { Input } from '../ui/input';
+import { Label } from '../ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
+import { Calendar, Clock, Plus, Filter, ChevronLeft, ChevronRight, User, Phone, CheckCircle } from 'lucide-react';
+import { mockAppointments, mockPatients } from '../../lib/mock-data';
+import { Appointment, Patient } from '../../types';
+import { patientService } from '../../services/patientService';
 
 export function AppointmentManagement() {
   const [currentDate, setCurrentDate] = useState(new Date());
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
+  // Setear fecha actual como 15 de septiembre 2025
+  const [selectedDate, setSelectedDate] = useState('2025-09-15');
   const [filterStatus, setFilterStatus] = useState('all');
+  const [patients, setPatients] = useState<Patient[]>([]);
+  const [showNewAppointmentDialog, setShowNewAppointmentDialog] = useState(false);
+  const [showDayPreviewDialog, setShowDayPreviewDialog] = useState(false);
+  const [showConfirmationDialog, setShowConfirmationDialog] = useState(false);
+  const [selectedAppointmentForConfirm, setSelectedAppointmentForConfirm] = useState<Appointment | null>(null);
+  const [newAppointment, setNewAppointment] = useState({
+    patientId: '',
+    date: '',
+    time: '',
+    type: '',
+    notes: ''
+  });
+
+  useEffect(() => {
+    loadPatients();
+  }, []);
+
+  const loadPatients = async () => {
+    setPatients(mockPatients);
+    try {
+      const response = await patientService.getPatients(1, 100);
+      if (response.success && response.data?.patients) {
+        const mappedPatients = response.data.patients.map((patient: any) => ({
+          id: patient.id,
+          nombre: patient.name || patient.nombre || 'Sin nombre',
+          edad: patient.age || patient.edad || 0,
+          telefono: patient.phone || patient.telefono || 'Sin teléfono',
+          genero: patient.gender || patient.genero || 'M',
+          estado: 'activo',
+          ultimaCita: patient.created_at || new Date().toISOString()
+        }));
+        setPatients(mappedPatients);
+      }
+    } catch (error) {
+      console.error('Error loading patients:', error);
+    }
+  };
 
   // Generate calendar days for current month
   const getDaysInMonth = (date: Date) => {
@@ -59,6 +102,8 @@ export function AppointmentManagement() {
     switch (estado) {
       case 'programada':
         return <Badge className="bg-blue-100 text-blue-800 hover:bg-blue-100">Programada</Badge>;
+      case 'por realizar':
+        return <Badge className="bg-orange-100 text-orange-800 hover:bg-orange-100">Por Realizar</Badge>;
       case 'completada':
         return <Badge className="bg-green-100 text-green-800 hover:bg-green-100">Completada</Badge>;
       case 'cancelada':
@@ -82,6 +127,98 @@ export function AppointmentManagement() {
     return date.toISOString().split('T')[0] === selectedDate;
   };
 
+  const handleCreateAppointment = () => {
+    if (!newAppointment.patientId || !newAppointment.date || !newAppointment.time || !newAppointment.type) {
+      alert('Por favor complete todos los campos obligatorios');
+      return;
+    }
+
+    const selectedPatient = patients.find(p => p.id === newAppointment.patientId);
+    if (!selectedPatient) {
+      alert('Paciente no encontrado');
+      return;
+    }
+
+    // Crear nueva cita (simulado)
+    const newAppt: Appointment = {
+      id: Date.now().toString(),
+      pacienteId: newAppointment.patientId,
+      pacienteNombre: selectedPatient.nombre,
+      fecha: newAppointment.date,
+      hora: newAppointment.time,
+      tipo: newAppointment.type,
+      estado: 'programada',
+      descripcion: newAppointment.notes
+    };
+
+    // Agregar a la lista de citas (simulado)
+    mockAppointments.push(newAppt);
+    
+    // Reset form
+    setNewAppointment({
+      patientId: '',
+      date: '',
+      time: '',
+      type: '',
+      notes: ''
+    });
+    
+    setShowNewAppointmentDialog(false);
+    
+    alert(`✅ Cita creada exitosamente\n\nPaciente: ${selectedPatient.nombre}\nFecha: ${newAppointment.date}\nHora: ${newAppointment.time}\nTipo: ${newAppointment.type}`);
+  };
+
+  const handleDayClick = (date: Date) => {
+    const dateStr = date.toISOString().split('T')[0];
+    setSelectedDate(dateStr);
+    setShowDayPreviewDialog(true);
+  };
+
+  const handleConfirmAppointment = (appointment: Appointment) => {
+    setSelectedAppointmentForConfirm(appointment);
+    setShowConfirmationDialog(true);
+  };
+
+  const confirmAppointment = () => {
+    if (!selectedAppointmentForConfirm) return;
+
+    // Actualizar estado de la cita
+    const appointmentIndex = mockAppointments.findIndex(apt => apt.id === selectedAppointmentForConfirm.id);
+    if (appointmentIndex !== -1) {
+      mockAppointments[appointmentIndex].estado = 'por realizar';
+    }
+
+    setShowConfirmationDialog(false);
+    setSelectedAppointmentForConfirm(null);
+    
+    alert(`✅ Cita confirmada exitosamente\n\nPaciente: ${selectedAppointmentForConfirm.pacienteNombre}\nEstado: Por Realizar\n\n🦷 El paciente está disponible para Análisis con IA`);
+  };
+
+  const cancelAppointment = () => {
+    if (!selectedAppointmentForConfirm) return;
+
+    // Actualizar estado de la cita
+    const appointmentIndex = mockAppointments.findIndex(apt => apt.id === selectedAppointmentForConfirm.id);
+    if (appointmentIndex !== -1) {
+      mockAppointments[appointmentIndex].estado = 'cancelada';
+    }
+
+    setShowConfirmationDialog(false);
+    setSelectedAppointmentForConfirm(null);
+    
+    alert(`❌ Cita cancelada\n\nPaciente: ${selectedAppointmentForConfirm.pacienteNombre}`);
+  };
+
+  // Obtener fecha actual formateada
+  const getCurrentDateFormatted = () => {
+    const today = new Date(2025, 8, 15); // 15 de septiembre 2025 (mes 8 = septiembre)
+    return today.toLocaleDateString('es-ES', { 
+      weekday: 'long', 
+      day: 'numeric', 
+      month: 'long' 
+    });
+  };
+
   return (
     <div className="p-6 space-y-6 bg-gray-50 min-h-screen">
       {/* Header */}
@@ -95,10 +232,112 @@ export function AppointmentManagement() {
             <Filter className="w-4 h-4" />
             Filtros
           </Button>
-          <Button className="bg-blue-600 hover:bg-blue-700 flex items-center gap-2">
-            <Plus className="w-4 h-4" />
-            Nueva Cita
-          </Button>
+          <Dialog open={showNewAppointmentDialog} onOpenChange={setShowNewAppointmentDialog}>
+            <DialogTrigger asChild>
+              <Button className="bg-blue-600 hover:bg-blue-700 flex items-center gap-2">
+                <Plus className="w-4 h-4" />
+                Nueva Cita
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="sm:max-w-md bg-white border border-gray-200 shadow-xl">
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2 text-blue-600 font-semibold">
+                  <Calendar className="h-6 w-6" />
+                  Programar Nueva Cita
+                </DialogTitle>
+                <DialogDescription>
+                  Complete los datos para agendar una nueva cita médica
+                </DialogDescription>
+              </DialogHeader>
+              
+              <div className="space-y-4 mt-4">
+                <div>
+                  <Label htmlFor="patient">Paciente *</Label>
+                  <Select value={newAppointment.patientId} onValueChange={(value) => 
+                    setNewAppointment(prev => ({ ...prev, patientId: value }))
+                  }>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Seleccionar paciente" />
+                    </SelectTrigger>
+                    <SelectContent className="max-h-60 overflow-y-auto z-50 bg-white border shadow-lg">
+                      {patients.map(patient => (
+                        <SelectItem key={patient.id} value={patient.id}>
+                          {patient.nombre} - {patient.edad} años
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <Label htmlFor="date">Fecha *</Label>
+                    <Input
+                      id="date"
+                      type="date"
+                      value={newAppointment.date}
+                      onChange={(e) => setNewAppointment(prev => ({ ...prev, date: e.target.value }))}
+                      min={new Date().toISOString().split('T')[0]}
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="time">Hora *</Label>
+                    <Input
+                      id="time"
+                      type="time"
+                      value={newAppointment.time}
+                      onChange={(e) => setNewAppointment(prev => ({ ...prev, time: e.target.value }))}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <Label htmlFor="type">Tipo de Consulta *</Label>
+                  <Select value={newAppointment.type} onValueChange={(value) => 
+                    setNewAppointment(prev => ({ ...prev, type: value }))
+                  }>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Seleccionar tipo" />
+                    </SelectTrigger>
+                    <SelectContent className="z-50 bg-white border shadow-lg">
+                      <SelectItem value="Consulta general">Consulta General</SelectItem>
+                      <SelectItem value="Limpieza dental">Limpieza Dental</SelectItem>
+                      <SelectItem value="Revisión">Revisión</SelectItem>
+                      <SelectItem value="Análisis con IA">Análisis con IA</SelectItem>
+                      <SelectItem value="Emergencia">Emergencia</SelectItem>
+                      <SelectItem value="Control">Control</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div>
+                  <Label htmlFor="notes">Observaciones</Label>
+                  <Input
+                    id="notes"
+                    placeholder="Notas adicionales sobre la cita"
+                    value={newAppointment.notes}
+                    onChange={(e) => setNewAppointment(prev => ({ ...prev, notes: e.target.value }))}
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-3 mt-6">
+                <Button
+                  variant="outline"
+                  onClick={() => setShowNewAppointmentDialog(false)}
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  onClick={handleCreateAppointment}
+                  className="bg-blue-600 hover:bg-blue-700"
+                >
+                  <CheckCircle className="w-4 h-4 mr-2" />
+                  Crear Cita
+                </Button>
+              </div>
+            </DialogContent>
+          </Dialog>
         </div>
       </div>
 
@@ -136,7 +375,7 @@ export function AppointmentManagement() {
                   <div key={index} className="min-h-[80px] p-1">
                     {day && (
                       <div
-                        onClick={() => setSelectedDate(day.toISOString().split('T')[0])}
+                        onClick={() => handleDayClick(day)}
                         className={`
                           w-full h-full p-2 rounded-lg cursor-pointer transition-colors
                           ${isToday(day) ? 'bg-blue-100 border-2 border-blue-500' : 'hover:bg-gray-100'}
@@ -167,11 +406,7 @@ export function AppointmentManagement() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Calendar className="w-5 h-5" />
-                {new Date(selectedDate).toLocaleDateString('es-ES', { 
-                  weekday: 'long', 
-                  day: 'numeric', 
-                  month: 'long' 
-                })}
+                {getCurrentDateFormatted()}
               </CardTitle>
               <div className="flex gap-2">
                 <Button
@@ -211,14 +446,29 @@ export function AppointmentManagement() {
                           <p className="text-sm text-gray-500 mt-1">{appointment.descripcion}</p>
                         )}
                       </div>
-                      <div className="flex gap-2 pt-2">
-                        <Button size="sm" variant="outline" className="flex-1">
-                          ✓ Confirmar
-                        </Button>
-                        <Button size="sm" variant="outline" className="flex-1">
-                          ✗ Cancelar
-                        </Button>
-                      </div>
+                      {appointment.estado === 'programada' && (
+                        <div className="flex gap-2 pt-2">
+                          <Button 
+                            size="sm" 
+                            variant="outline" 
+                            className="flex-1 text-green-600 hover:bg-green-50"
+                            onClick={() => handleConfirmAppointment(appointment)}
+                          >
+                            ✓ Confirmar
+                          </Button>
+                          <Button 
+                            size="sm" 
+                            variant="outline" 
+                            className="flex-1 text-red-600 hover:bg-red-50"
+                            onClick={() => {
+                              setSelectedAppointmentForConfirm(appointment);
+                              cancelAppointment();
+                            }}
+                          >
+                            ✗ Cancelar
+                          </Button>
+                        </div>
+                      )}
                     </div>
                   ))
                 )}
@@ -279,6 +529,91 @@ export function AppointmentManagement() {
           </Card>
         </div>
       </div>
+
+      {/* Day Preview Dialog */}
+      <Dialog open={showDayPreviewDialog} onOpenChange={setShowDayPreviewDialog}>
+        <DialogContent className="sm:max-w-md bg-white border border-gray-200 shadow-xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-blue-600 font-semibold">
+              <Calendar className="h-6 w-6" />
+              Citas del día {new Date(selectedDate).toLocaleDateString('es-ES')}
+            </DialogTitle>
+            <DialogDescription>
+              Vista previa de las citas programadas para esta fecha
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="space-y-3 mt-4">
+            {selectedDateAppointments.length === 0 ? (
+              <p className="text-gray-500 text-center py-4">No hay citas programadas</p>
+            ) : (
+              selectedDateAppointments.map((appointment) => (
+                <div key={appointment.id} className="p-3 bg-gray-50 rounded-lg">
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-2">
+                      <Clock className="w-4 h-4 text-gray-400" />
+                      <span className="font-medium">{appointment.hora}</span>
+                    </div>
+                    {getStatusBadge(appointment.estado)}
+                  </div>
+                  <p className="font-medium">{appointment.pacienteNombre}</p>
+                  <p className="text-sm text-gray-600">{appointment.tipo}</p>
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="flex justify-end mt-6">
+            <Button onClick={() => setShowDayPreviewDialog(false)}>
+              Cerrar
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Confirmation Dialog */}
+      <Dialog open={showConfirmationDialog} onOpenChange={setShowConfirmationDialog}>
+        <DialogContent className="sm:max-w-md bg-white border border-gray-200 shadow-xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-green-600 font-semibold">
+              <CheckCircle className="h-6 w-6" />
+              Confirmar Cita
+            </DialogTitle>
+            <DialogDescription asChild>
+              <div className="space-y-3 text-gray-700">
+                <div className="text-sm">¿Está seguro de que desea confirmar esta cita?</div>
+                {selectedAppointmentForConfirm && (
+                  <div className="bg-blue-50 p-3 rounded-md space-y-1 text-sm">
+                    <div><strong>Paciente:</strong> {selectedAppointmentForConfirm.pacienteNombre}</div>
+                    <div><strong>Fecha:</strong> {selectedAppointmentForConfirm.fecha}</div>
+                    <div><strong>Hora:</strong> {selectedAppointmentForConfirm.hora}</div>
+                    <div><strong>Tipo:</strong> {selectedAppointmentForConfirm.tipo}</div>
+                  </div>
+                )}
+                <div className="text-xs text-orange-600 font-medium">
+                  ⚠️ Al confirmar, el paciente estará disponible para Análisis con IA
+                </div>
+              </div>
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="flex justify-end gap-3 mt-6">
+            <Button
+              variant="outline"
+              onClick={() => setShowConfirmationDialog(false)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              onClick={confirmAppointment}
+              className="bg-green-600 hover:bg-green-700"
+            >
+              <CheckCircle className="w-4 h-4 mr-2" />
+              Confirmar Cita
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

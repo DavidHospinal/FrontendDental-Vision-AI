@@ -5,6 +5,10 @@
 
   export default defineConfig({
     plugins: [react()],
+    optimizeDeps: {
+      include: ['@gradio/client'],
+      force: true
+    },
     resolve: {
       extensions: ['.js', '.jsx', '.ts', '.tsx', '.json'],
       alias: {

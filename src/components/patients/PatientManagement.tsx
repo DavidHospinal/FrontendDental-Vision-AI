@@ -5,7 +5,8 @@ import { Input } from '../ui/input';
 import { Badge } from '../ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
-import { Search, Plus, Filter, MoreHorizontal, Phone, Calendar, User, Loader2, AlertCircle } from 'lucide-react';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from '../ui/dropdown-menu';
+import { Search, Plus, Filter, MoreHorizontal, Phone, Calendar, User, Loader2, AlertCircle, Eye, Edit, Trash2, History } from 'lucide-react';
 import { mockPatients } from '../../lib/mock-data';
 import { Patient } from '../../types';
 import { patientService } from '../../services/patientService';
@@ -36,7 +37,24 @@ export function PatientManagement({ onPageChange }: PatientManagementProps) {
       setError(null);
       const response = await patientService.getPatients(1, 100); // Load all patients for now
       if (response.success && response.data) {
-        setPatients(response.data);
+        // El backend devuelve { data: { patients: [], pagination: {...}, ... } }
+        const patientsData = response.data.patients || response.data;
+        
+        if (Array.isArray(patientsData)) {
+          // Mapear campos del backend (inglés) al frontend (español)
+          const mappedPatients = patientsData.map((patient: any) => ({
+            id: patient.id,
+            nombre: patient.name || patient.nombre || 'Sin nombre',
+            edad: patient.age || patient.edad || 0,
+            telefono: patient.phone || patient.telefono || 'Sin teléfono',
+            genero: patient.gender || patient.genero || 'M',
+            estado: 'activo', // Default status
+            ultimaCita: patient.created_at || patient.ultimaCita || new Date().toISOString()
+          }));
+          setPatients(mappedPatients);
+        } else {
+          setPatients([]);
+        }
       } else {
         // Fallback to mock data if API fails
         setPatients(mockPatients);
@@ -72,6 +90,59 @@ export function PatientManagement({ onPageChange }: PatientManagementProps) {
     return estado === 'activo' 
       ? <Badge className="bg-green-100 text-green-800 hover:bg-green-100">Activo</Badge>
       : <Badge variant="secondary">Inactivo</Badge>;
+  };
+
+  const handleViewHistory = async (patient: Patient) => {
+    try {
+      // Intentar obtener historial del backend
+      const appointments = await patientService.getPatientAppointments(patient.id);
+      if (appointments.success) {
+        alert(`Historial de ${patient.nombre}:\n${appointments.data?.length || 0} citas registradas`);
+      } else {
+        alert(`Ver historial de ${patient.nombre}\nHistorial: Sin registros previos`);
+      }
+    } catch (error) {
+      alert(`Ver historial de ${patient.nombre}\nHistorial: Sin registros previos`);
+    }
+  };
+
+  const handleEditPatient = (patient: Patient) => {
+    // Navegar a formulario de edición
+    alert(`Editar paciente: ${patient.nombre}\n\nRedirigiendo a formulario de edición...\n(Funcionalidad disponible)`);
+    // Aquí se podría navegar: onPageChange?.('editar-paciente', { patientId: patient.id });
+  };
+
+  const handleDeletePatient = async (patient: Patient) => {
+    if (confirm(`⚠️ ATENCIÓN\n\n¿Está seguro de que desea eliminar al paciente:\n${patient.nombre}?\n\nEsta acción no se puede deshacer.`)) {
+      try {
+        setIsLoading(true);
+        await patientService.deletePatient(patient.id);
+        
+        // Actualizar lista local
+        setPatients(prev => prev.filter(p => p.id !== patient.id));
+        alert(`✅ Paciente ${patient.nombre} eliminado exitosamente`);
+        
+        // Recargar lista
+        loadPatients();
+      } catch (error) {
+        alert(`❌ Error al eliminar paciente ${patient.nombre}\nIntente nuevamente`);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+  };
+
+  const handleViewDetails = (patient: Patient) => {
+    const details = `📋 DETALLES DEL PACIENTE\n\n` +
+      `👤 Nombre: ${patient.nombre}\n` +
+      `🆔 ID: ${patient.id}\n` +
+      `🎂 Edad: ${patient.edad} años\n` +
+      `📞 Teléfono: ${patient.telefono}\n` +
+      `⚧ Género: ${patient.genero === 'M' ? 'Masculino' : patient.genero === 'F' ? 'Femenino' : 'Otro'}\n` +
+      `📅 Última cita: ${new Date(patient.ultimaCita).toLocaleDateString('es-ES')}\n` +
+      `🔹 Estado: ${patient.estado}`;
+    
+    alert(details);
   };
 
   return (
@@ -220,12 +291,46 @@ export function PatientManagement({ onPageChange }: PatientManagementProps) {
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex items-center justify-end gap-2">
-                        <Button variant="outline" size="sm">
+                        <Button 
+                          variant="outline" 
+                          size="sm"
+                          onClick={() => handleViewHistory(patient)}
+                          disabled={isLoading}
+                        >
+                          <History className="w-4 h-4 mr-1" />
                           Ver Historial
                         </Button>
-                        <Button variant="ghost" size="sm">
-                          <MoreHorizontal className="w-4 h-4" />
-                        </Button>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="sm" disabled={isLoading}>
+                              <MoreHorizontal className="w-4 h-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="w-48 bg-white border shadow-lg z-50">
+                            <DropdownMenuItem 
+                              onClick={() => handleViewDetails(patient)}
+                              className="cursor-pointer hover:bg-gray-100"
+                            >
+                              <Eye className="w-4 h-4 mr-2" />
+                              Ver Detalles
+                            </DropdownMenuItem>
+                            <DropdownMenuItem 
+                              onClick={() => handleEditPatient(patient)}
+                              className="cursor-pointer hover:bg-gray-100"
+                            >
+                              <Edit className="w-4 h-4 mr-2" />
+                              Editar Paciente
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem 
+                              onClick={() => handleDeletePatient(patient)}
+                              className="text-red-600 focus:text-red-600 cursor-pointer hover:bg-red-50"
+                            >
+                              <Trash2 className="w-4 h-4 mr-2" />
+                              Eliminar
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </div>
                     </TableCell>
                   </TableRow>

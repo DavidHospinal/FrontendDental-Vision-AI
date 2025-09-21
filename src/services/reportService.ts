@@ -75,5 +75,105 @@ export const reportService = {
     return backendClient.post<ApiResponse<any>>(endpoint, { 
       older_than_days: olderThanDays 
     })
+  },
+
+  // Generate professional PDF report with styling
+  async generateProfessionalReport(data: {
+    patient_data: {
+      nombre: string
+      edad?: number
+      telefono?: string
+      [key: string]: any
+    }
+    analysis_results: {
+      total_detections?: number
+      healthy_teeth?: number
+      caries_detected?: number
+      average_confidence?: number
+      detections?: Array<{
+        class: string
+        confidence: number
+        bbox: number[]
+        fdi_number?: string
+      }>
+      [key: string]: any
+    }
+  }): Promise<ApiResponse<{
+    filename: string
+    file_path: string
+    file_size: number
+    generated_at: string
+    download_url: string
+  }>> {
+    const endpoint = `${API_CONFIG.ENDPOINTS.REPORTS}/generate-professional`
+    return backendClient.post<ApiResponse<any>>(endpoint, data)
+  },
+
+  // Download professional PDF report
+  async downloadProfessionalReport(filename: string): Promise<Blob> {
+    const endpoint = `${API_CONFIG.ENDPOINTS.REPORTS}/download-professional/${filename}`
+    const response = await fetch(`${API_CONFIG.BACKEND_URL}${endpoint}`)
+    
+    if (!response.ok) {
+      throw new Error(`Failed to download professional report: ${response.statusText}`)
+    }
+    
+    return response.blob()
+  },
+
+  // Generate professional PDF from saved analysis
+  async generateProfessionalFromAnalysis(analysisData: {
+    id: string
+    patientId: string
+    patientName: string
+    patientAge?: number
+    patientPhone?: string
+    analysisDate: string
+    results: any
+    imageUrl?: string
+    confidence: number
+  }): Promise<{ success: boolean; filename?: string; downloadUrl?: string; error?: string }> {
+    try {
+      // Transform analysis data to professional PDF format
+      const patientData = {
+        nombre: analysisData.patientName,
+        edad: analysisData.patientAge || undefined,
+        telefono: analysisData.patientPhone || undefined
+      }
+
+      // Transform results to expected format
+      const analysisResults = {
+        total_detections: analysisData.results?.detections?.length || 0,
+        healthy_teeth: analysisData.results?.healthy_teeth || 0,
+        caries_detected: analysisData.results?.caries_detected || 0,
+        average_confidence: analysisData.confidence || 0,
+        detections: analysisData.results?.detections || []
+      }
+
+      // Generate professional PDF
+      const response = await this.generateProfessionalReport({
+        patient_data: patientData,
+        analysis_results: analysisResults
+      })
+
+      if (response.success && response.data) {
+        return {
+          success: true,
+          filename: response.data.filename,
+          downloadUrl: response.data.download_url
+        }
+      } else {
+        return {
+          success: false,
+          error: response.message || 'Failed to generate professional PDF'
+        }
+      }
+    } catch (error) {
+      console.error('Error generating professional PDF from analysis:', error)
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error occurred'
+      }
+    }
   }
 }
