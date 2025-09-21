@@ -37,12 +37,65 @@ export function NewAnalysis() {
   useEffect(() => {
     loadPatients();
     loadRecentAnalyses();
+    loadCurrentAnalysisState();
   }, []);
+
+  // Guardar estado del análisis actual
+  const saveCurrentAnalysisState = () => {
+    const currentState = {
+      selectedPatient,
+      confidence,
+      analysisType,
+      includeFDI,
+      uploadedImage,
+      analysisResult,
+      imageInfo,
+      processedImageUrl,
+      timestamp: Date.now()
+    };
+    localStorage.setItem('currentAnalysisState', JSON.stringify(currentState));
+  };
+
+  // Cargar estado del análisis al volver al módulo
+  const loadCurrentAnalysisState = () => {
+    try {
+      const savedState = localStorage.getItem('currentAnalysisState');
+      if (savedState) {
+        const state = JSON.parse(savedState);
+        // Solo cargar si el estado es reciente (menos de 1 hora)
+        const oneHour = 60 * 60 * 1000;
+        if (Date.now() - state.timestamp < oneHour) {
+          setSelectedPatient(state.selectedPatient || '');
+          setConfidence(state.confidence || [25]);
+          setAnalysisType(state.analysisType || 'caries');
+          setIncludeFDI(state.includeFDI !== undefined ? state.includeFDI : true);
+          setUploadedImage(state.uploadedImage || null);
+          setAnalysisResult(state.analysisResult || null);
+          setImageInfo(state.imageInfo || null);
+          setProcessedImageUrl(state.processedImageUrl || null);
+        }
+      }
+    } catch (error) {
+      console.error('Error loading analysis state:', error);
+    }
+  };
+
+  // Limpiar estado al guardar un nuevo análisis
+  const clearCurrentAnalysisState = () => {
+    localStorage.removeItem('currentAnalysisState');
+  };
+
+  // Guardar estado automáticamente cuando cambien datos importantes
+  useEffect(() => {
+    if (selectedPatient || uploadedImage || analysisResult) {
+      saveCurrentAnalysisState();
+    }
+  }, [selectedPatient, confidence, analysisType, includeFDI, uploadedImage, analysisResult, processedImageUrl]);
 
   const loadRecentAnalyses = () => {
     try {
       const savedAnalyses = LocalStorageManager.getAnalyses();
-      setRecentAnalyses(savedAnalyses.slice(-5).reverse()); // Últimos 5, más recientes primero
+      setRecentAnalyses(savedAnalyses.slice(-3).reverse()); // Últimos 3, más recientes primero
     } catch (error) {
       console.error('Error loading recent analyses:', error);
       setRecentAnalyses([]);
@@ -277,6 +330,9 @@ export function NewAnalysis() {
         return;
       }
 
+      // Limpiar estado temporal al guardar análisis exitosamente
+      clearCurrentAnalysisState();
+      
       // Actualizar lista de análisis recientes
       loadRecentAnalyses();
       
@@ -387,17 +443,53 @@ Los resultados no sustituyen el criterio clínico profesional.
     setShowPDFPreview(true);
   };
 
-  const handleDownloadPDF = () => {
-    const reportContent = generateReportContent();
-    const blob = new Blob([reportContent], { type: 'text/plain' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `reporte_dental_${selectedPatient || 'sin_paciente'}_${new Date().toISOString().split('T')[0]}.txt`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+  const handleDownloadPDF = async () => {
+    if (!analysisResult || !selectedPatient) {
+      alert('❌ Complete el análisis antes de generar el PDF');
+      return;
+    }
+
+    try {
+      const selectedPatientInfo = patients.find(p => p.id === selectedPatient);
+      if (!selectedPatientInfo) {
+        alert('❌ Información del paciente no encontrada');
+        return;
+      }
+
+      // Crear datos del análisis en el formato correcto
+      const analysisData = {
+        id: Date.now().toString(),
+        patientId: selectedPatient,
+        patientName: selectedPatientInfo.nombre,
+        patientAge: selectedPatientInfo.edad,
+        patientPhone: selectedPatientInfo.telefono,
+        analysisDate: new Date().toISOString(),
+        results: analysisResult,
+        imageUrl: uploadedImage,
+        confidence: confidence[0]
+      };
+
+      // Generar PDF usando el servicio profesional
+      const pdfResult = await reportService.generateProfessionalFromAnalysis(analysisData);
+      
+      if (pdfResult.success && pdfResult.downloadUrl) {
+        // Descargar el reporte
+        const a = document.createElement('a');
+        a.href = pdfResult.downloadUrl;
+        a.download = pdfResult.filename || `reporte_dental_${selectedPatientInfo.nombre}_${new Date().toISOString().split('T')[0]}.txt`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        
+        alert(`🎉 Reporte profesional descargado exitosamente\n\nArchivo: ${pdfResult.filename}`);
+      } else {
+        alert(`⚠️ Error al generar el reporte: ${pdfResult.error}`);
+      }
+    } catch (error) {
+      console.error('Error generating PDF:', error);
+      alert('❌ Error al generar el reporte profesional');
+    }
+    
     setShowPDFPreview(false);
   };
 
@@ -959,39 +1051,8 @@ Los resultados no sustituyen el criterio clínico profesional.
                         {(analysis.results?.dientesDetectados || 0) - (analysis.results?.cariesDetectadas || 0)} sanos
                       </span>
                     </div>
-                    <div className="flex gap-2">
-                      <Button 
-                        size="sm" 
-                        variant="outline" 
-                        className="text-xs flex-1"
-                        onClick={async () => {
-                          try {
-                            const pdfResult = await reportService.generateProfessionalFromAnalysis(analysis);
-                            
-                            if (pdfResult.success && pdfResult.filename) {
-                              const pdfBlob = await reportService.downloadProfessionalReport(pdfResult.filename);
-                              const url = URL.createObjectURL(pdfBlob);
-                              const a = document.createElement('a');
-                              a.href = url;
-                              a.download = pdfResult.filename;
-                              document.body.appendChild(a);
-                              a.click();
-                              document.body.removeChild(a);
-                              URL.revokeObjectURL(url);
-                              
-                              alert(`🎉 PDF profesional descargado: ${pdfResult.filename}`);
-                            } else {
-                              alert(`⚠️ Error: ${pdfResult.error}`);
-                            }
-                          } catch (error) {
-                            console.error('Error generating PDF:', error);
-                            alert('❌ Error generando PDF profesional');
-                          }
-                        }}
-                      >
-                        <Download className="w-3 h-3 mr-1" />
-                        PDF
-                      </Button>
+                    <div className="text-xs text-blue-600 mt-2">
+                      ✓ Análisis guardado - Ver en módulo Reportes para descargar PDF
                     </div>
                   </div>
                 ))
