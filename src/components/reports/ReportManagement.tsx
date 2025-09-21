@@ -498,7 +498,7 @@ export function ReportManagement() {
                     </div>
                     
                     <div className="text-sm text-gray-600 mb-4">
-                      <p>Fecha: {new Date(report.fecha || report.created_at || report.generated_at).toLocaleDateString('es-ES')}</p>
+                      <p>Fecha: {new Date(report.fecha || report.created_at || report.generated_at).toLocaleDateString('es-ES')} - {new Date(report.fecha || report.created_at || report.generated_at).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}</p>
                       <p>
                         {useRealData 
                           ? `Report ID: ${report.report_id || 'N/A'}`
@@ -525,6 +525,11 @@ export function ReportManagement() {
                         variant="outline" 
                         size="sm"
                         onClick={async () => {
+                          // Confirmación antes de generar y descargar
+                          const shouldDownload = confirm(`📋 ¿Deseas generar y descargar el reporte profesional?\n\nPaciente: ${report.pacienteNombre}\nFecha: ${new Date(report.fecha).toLocaleDateString('es-ES')}\n\n📄 Se generará un reporte con todos los estilos profesionales`);
+                          
+                          if (!shouldDownload) return;
+                          
                           try {
                             // Para datos de localStorage, generar PDF dinámicamente
                             const analysisData = {
@@ -550,7 +555,7 @@ export function ReportManagement() {
                               a.click();
                               document.body.removeChild(a);
                               
-                              alert(`🎉 Reporte descargado: ${pdfResult.filename}`);
+                              alert(`🎉 Reporte profesional descargado exitosamente\n\nArchivo: ${pdfResult.filename}\n\n📋 El reporte incluye todos los estilos profesionales`);
                             } else {
                               alert(`⚠️ Error: ${pdfResult.error}`);
                             }
@@ -608,9 +613,7 @@ export function ReportManagement() {
                         }
                       </p>
                       <p className="text-sm text-gray-400">
-                        {new Date(useRealData 
-                          ? (report.created_at || report.generated_at)
-                          : report.fecha).toLocaleDateString('es-ES')}
+                        {new Date(report.fecha || report.created_at || report.generated_at).toLocaleDateString('es-ES')} - {new Date(report.fecha || report.created_at || report.generated_at).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}
                       </p>
                       {useRealData && report.file_exists === false && (
                         <p className="text-sm text-red-600">⚠️ Archivo no encontrado</p>
@@ -639,6 +642,11 @@ export function ReportManagement() {
                       variant="outline" 
                       size="sm"
                       onClick={async () => {
+                        // Confirmación antes de generar y descargar
+                        const shouldDownload = confirm(`📋 ¿Deseas generar y descargar el reporte profesional?\n\nPaciente: ${report.pacienteNombre}\nFecha: ${new Date(report.fecha).toLocaleDateString('es-ES')}\n\n📄 Se generará un reporte con todos los estilos profesionales`);
+                        
+                        if (!shouldDownload) return;
+                        
                         try {
                           // Para datos de localStorage, generar PDF dinámicamente
                           const analysisData = {
@@ -664,7 +672,7 @@ export function ReportManagement() {
                             a.click();
                             document.body.removeChild(a);
                             
-                            alert(`🎉 Reporte descargado: ${pdfResult.filename}`);
+                            alert(`🎉 Reporte profesional descargado exitosamente\n\nArchivo: ${pdfResult.filename}\n\n📋 El reporte incluye todos los estilos profesionales`);
                           } else {
                             alert(`⚠️ Error: ${pdfResult.error}`);
                           }
@@ -955,31 +963,42 @@ export function ReportManagement() {
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <Button 
-                    variant="outline" 
-                    className="h-20 flex-col gap-1 bg-white text-gray-900 border-gray-300 hover:bg-gray-50 p-2"
-                    onClick={() => handleCleanupStorage(7)}
-                  >
-                    <Trash2 className="w-5 h-5 text-blue-600 flex-shrink-0" />
-                    <span className="text-xs text-center leading-tight">Eliminar anteriores a 7 días</span>
-                  </Button>
-                  <Button 
-                    variant="outline" 
-                    className="h-20 flex-col gap-1 bg-white text-gray-900 border-gray-300 hover:bg-gray-50 p-2"
-                    onClick={() => handleCleanupStorage(30)}
-                  >
-                    <Trash2 className="w-5 h-5 text-orange-600 flex-shrink-0" />
-                    <span className="text-xs text-center leading-tight">Eliminar anteriores a 30 días</span>
-                  </Button>
-                  <Button 
-                    variant="outline" 
-                    className="h-20 flex-col gap-1 bg-white text-gray-900 border-gray-300 hover:bg-gray-50 p-2"
-                    onClick={() => handleCleanupStorage(90)}
-                  >
-                    <Trash2 className="w-5 h-5 text-red-600 flex-shrink-0" />
-                    <span className="text-xs text-center leading-tight">Eliminar anteriores a 90 días</span>
-                  </Button>
+                <div className="space-y-3">
+                  <div className="flex items-center gap-4">
+                    <Button 
+                      variant="outline" 
+                      className="flex items-center gap-2 bg-white text-gray-900 border-gray-300 hover:bg-gray-50"
+                      onClick={() => handleCleanupStorage(7)}
+                    >
+                      <Trash2 className="w-4 h-4 text-blue-600" />
+                      7 días
+                    </Button>
+                    <span className="text-sm text-gray-600">Eliminar análisis anteriores a 7 días</span>
+                  </div>
+                  
+                  <div className="flex items-center gap-4">
+                    <Button 
+                      variant="outline" 
+                      className="flex items-center gap-2 bg-white text-gray-900 border-gray-300 hover:bg-gray-50"
+                      onClick={() => handleCleanupStorage(30)}
+                    >
+                      <Trash2 className="w-4 h-4 text-orange-600" />
+                      30 días
+                    </Button>
+                    <span className="text-sm text-gray-600">Eliminar análisis anteriores a 30 días</span>
+                  </div>
+                  
+                  <div className="flex items-center gap-4">
+                    <Button 
+                      variant="outline" 
+                      className="flex items-center gap-2 bg-white text-gray-900 border-gray-300 hover:bg-gray-50"
+                      onClick={() => handleCleanupStorage(90)}
+                    >
+                      <Trash2 className="w-4 h-4 text-red-600" />
+                      90 días
+                    </Button>
+                    <span className="text-sm text-gray-600">Eliminar análisis anteriores a 90 días</span>
+                  </div>
                 </div>
               </CardContent>
             </Card>

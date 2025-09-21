@@ -62,21 +62,29 @@ export function NewAnalysis() {
       const savedState = localStorage.getItem('currentAnalysisState');
       if (savedState) {
         const state = JSON.parse(savedState);
-        // Solo cargar si el estado es reciente (menos de 1 hora)
-        const oneHour = 60 * 60 * 1000;
-        if (Date.now() - state.timestamp < oneHour) {
-          setSelectedPatient(state.selectedPatient || '');
-          setConfidence(state.confidence || [25]);
-          setAnalysisType(state.analysisType || 'caries');
-          setIncludeFDI(state.includeFDI !== undefined ? state.includeFDI : true);
-          setUploadedImage(state.uploadedImage || null);
-          setAnalysisResult(state.analysisResult || null);
-          setImageInfo(state.imageInfo || null);
-          setProcessedImageUrl(state.processedImageUrl || null);
+        // Solo cargar si el estado es reciente (menos de 2 horas)
+        const twoHours = 2 * 60 * 60 * 1000;
+        if (Date.now() - state.timestamp < twoHours) {
+          console.log('🔄 Recuperando estado del análisis:', state);
+          
+          if (state.selectedPatient) setSelectedPatient(state.selectedPatient);
+          if (state.confidence) setConfidence(state.confidence);
+          if (state.analysisType) setAnalysisType(state.analysisType);
+          if (state.includeFDI !== undefined) setIncludeFDI(state.includeFDI);
+          if (state.uploadedImage) setUploadedImage(state.uploadedImage);
+          if (state.analysisResult) setAnalysisResult(state.analysisResult);
+          if (state.imageInfo) setImageInfo(state.imageInfo);
+          if (state.processedImageUrl) setProcessedImageUrl(state.processedImageUrl);
+          
+          console.log('✅ Estado del análisis restaurado correctamente');
+        } else {
+          console.log('⏰ Estado del análisis expirado, limpiando...');
+          clearCurrentAnalysisState();
         }
       }
     } catch (error) {
       console.error('Error loading analysis state:', error);
+      clearCurrentAnalysisState();
     }
   };
 
@@ -85,9 +93,48 @@ export function NewAnalysis() {
     localStorage.removeItem('currentAnalysisState');
   };
 
+  // Función para iniciar un nuevo análisis (limpiar todo)
+  const handleNewAnalysis = () => {
+    if (selectedPatient || uploadedImage || analysisResult) {
+      if (!confirm('¿Estás seguro de que deseas iniciar un nuevo análisis?\n\nSe perderán todos los datos del análisis actual.')) {
+        return;
+      }
+    }
+    
+    // Limpiar todos los estados
+    setSelectedPatient('');
+    setConfidence([25]);
+    setAnalysisType('caries');
+    setIncludeFDI(true);
+    setUploadedImage(null);
+    setUploadedFile(null);
+    setAnalysisResult(null);
+    setError(null);
+    setImageInfo(null);
+    setProcessedImageUrl(null);
+    setImageZoom(false);
+    setShowPDFPreview(false);
+    
+    // Limpiar estado persistido
+    clearCurrentAnalysisState();
+    
+    // Reset file input
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+    
+    console.log('🆕 Nuevo análisis iniciado - todos los datos limpiados');
+  };
+
   // Guardar estado automáticamente cuando cambien datos importantes
   useEffect(() => {
+    // Solo guardar si hay datos significativos que vale la pena persistir
     if (selectedPatient || uploadedImage || analysisResult) {
+      console.log('💾 Guardando estado del análisis:', {
+        selectedPatient,
+        hasImage: !!uploadedImage,
+        hasResult: !!analysisResult
+      });
       saveCurrentAnalysisState();
     }
   }, [selectedPatient, confidence, analysisType, includeFDI, uploadedImage, analysisResult, processedImageUrl]);
@@ -341,46 +388,8 @@ export function NewAnalysis() {
 
       // Nota: Backend save endpoint no implementado aún - usando solo localStorage para demo
 
-      // Preguntar si quiere generar PDF profesional
-      const generatePDF = confirm(`✅ Análisis guardado exitosamente\n\nPaciente: ${selectedPatientInfo.nombre}\nFecha: ${new Date().toLocaleDateString('es-ES')}\nResultados: ${analysisResult.dientesDetectados - analysisResult.cariesDetectadas} dientes sanos, ${analysisResult.cariesDetectadas} caries detectadas\n\n📋 ¿Desea generar un reporte PDF profesional ahora?`);
-
-      if (generatePDF) {
-        try {
-          // Generar PDF profesional usando el servicio
-          const pdfResult = await reportService.generateProfessionalFromAnalysis(savedAnalysis);
-          
-          if (pdfResult.success && pdfResult.filename) {
-            // Descargar el reporte inmediatamente
-            if (pdfResult.downloadUrl?.startsWith('data:')) {
-              // Fallback text report
-              const a = document.createElement('a');
-              a.href = pdfResult.downloadUrl;
-              a.download = pdfResult.filename;
-              document.body.appendChild(a);
-              a.click();
-              document.body.removeChild(a);
-            } else {
-              // PDF from backend
-              const pdfBlob = await reportService.downloadProfessionalReport(pdfResult.filename);
-              const url = URL.createObjectURL(pdfBlob);
-              const a = document.createElement('a');
-              a.href = url;
-              a.download = pdfResult.filename;
-              document.body.appendChild(a);
-              a.click();
-              document.body.removeChild(a);
-              URL.revokeObjectURL(url);
-            }
-            
-            alert(`🎉 PDF profesional generado y descargado exitosamente\n\nArchivo: ${pdfResult.filename}\n\n📋 El reporte incluye:\n• Información completa del paciente\n• Gráficos de salud oral\n• Análisis detallado con coordenadas\n• Recomendaciones clínicas profesionales`);
-          } else {
-            alert(`⚠️ Error generando PDF profesional: ${pdfResult.error}\n\nEl análisis se guardó correctamente. Puede generar el reporte más tarde desde el módulo de Reportes.`);
-          }
-        } catch (pdfError) {
-          console.error('Error generating professional PDF:', pdfError);
-          alert('⚠️ Error generando PDF profesional. El análisis se guardó correctamente. Puede generar el reporte más tarde desde el módulo de Reportes.');
-        }
-      }
+      // Mostrar mensaje de éxito simple
+      alert(`✅ Análisis guardado exitosamente\n\nPaciente: ${selectedPatientInfo.nombre}\nFecha: ${new Date().toLocaleDateString('es-ES')}\nResultados: ${analysisResult.dientesDetectados - analysisResult.cariesDetectadas} dientes sanos, ${analysisResult.cariesDetectadas} caries detectadas\n\n📋 Puede generar reportes desde el módulo de Reportes`);
       
     } catch (error) {
       console.error('Error saving analysis:', error);
@@ -542,9 +551,18 @@ Los resultados no sustituyen el criterio clínico profesional.
       )}
 
       {/* Header */}
-      <div>
-        <h1 className="text-2xl font-semibold text-gray-900">Nuevo Análisis Dental</h1>
-        <p className="text-gray-600">Realiza un nuevo análisis de imagen dental con IA avanzada</p>
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h1 className="text-2xl font-semibold text-gray-900">Nuevo Análisis Dental</h1>
+          <p className="text-gray-600">Realiza un nuevo análisis de imagen dental con IA avanzada</p>
+        </div>
+        <Button
+          onClick={handleNewAnalysis}
+          className="bg-blue-600 hover:bg-blue-700 text-white flex items-center gap-2"
+        >
+          <Plus className="w-4 h-4" />
+          Generar Nuevo Análisis
+        </Button>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 relative">
@@ -932,7 +950,7 @@ Los resultados no sustituyen el criterio clínico profesional.
                     className="flex-1"
                     onClick={handleGeneratePDF}
                   >
-                    Generar PDF
+                    Generar Vista Previa
                   </Button>
                   <Button 
                     variant="outline" 
@@ -1097,7 +1115,7 @@ Los resultados no sustituyen el criterio clínico profesional.
                 onClick={handleDownloadPDF}
               >
                 <Download className="w-4 h-4 mr-2" />
-                Descargar PDF
+                Descargar
               </Button>
             </div>
           </div>
