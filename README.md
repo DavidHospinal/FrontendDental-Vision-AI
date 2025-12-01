@@ -142,3 +142,4 @@ Variables principales:
 **Estado**: Producción
 **Última actualización**: Enero 2025
 **Compatibilidad**: Modern browsers, ES2020+
+![Banner Hospinal Systems](https://github.com/user-attachments/assets/29e14a8a-b367-41e2-bf80-90b7c7af86b1)
