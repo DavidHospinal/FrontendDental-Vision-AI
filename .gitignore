@@ -17,3 +17,15 @@ captures
 !*.xcworkspace/contents.xcworkspacedata
 **/xcshareddata/WorkspaceSettings.xcsettings
 node_modules/
+
+
+# Archivos Web y Entorno
+dist/
+.env
+npm-debug.log
+yarn-error.log
+
+# Compilables de Kotlin Nativo (importante para KMP)
+*.kexe
+*.pexe
+*.klib
