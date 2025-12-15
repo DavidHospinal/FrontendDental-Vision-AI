@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://frontenddental-vision-ai.ondigitalocean.app/sitemap.xml
